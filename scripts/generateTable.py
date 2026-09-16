@@ -71,6 +71,23 @@ def match_pe_files(s1, s2):
     else:
         return -1
 
+def mate_confidence(match):
+    # Not every single character difference between two file names is a mate indicator:
+    # `control1_1.fq.gz` and `control2_1.fq.gz` also differ in exactly one place, but that
+    # digit belongs to the sample name, not to the read pair. A real mate indicator (a `1`
+    # or `2`, optionally preceded by an `R`) is written right after an `R`, right after a
+    # separator, or at the very start of the file name, so we use the character in front of
+    # the difference to tell these cases apart. Higher values mean more trustworthy.
+    if match.pos <= 0:
+        # The difference is the first character, which cannot have an `R` in front of it.
+        return 0
+    c = match.seq1[ match.pos - 1 ]
+    if c == 'R' or c == 'r':
+        return 2
+    if c == '_' or c == '-' or c == '.':
+        return 1
+    return 0
+
 def get_mates(seqfiles):
     # Walk through that list and find pairs of reads by checking for single character differences,
     # where one of the file names is `R1`, and the other is `R2`.
@@ -98,24 +115,18 @@ def get_mates(seqfiles):
             mates.append(candidates[0])
             seqfiles.pop(candidates[0].idx2)
         else:
-            # Found multiple matches. We look for one that has "R" or "r" in front of the match
-            # position, which often denotes the forward/backward. If that does not work, we fail,
-            # as in that case, we cannot determine the right match from the file naming scheme.
-            cand_idx = -1
-            multiple_r = False
-            for i in range(len(candidates)):
-                cand = candidates[i]
-                if cand.pos == 0:
-                    # If the match position is 0 (that is, the first char is '1'/'2' in the files),
-                    # these cannot have an 'R' in front of them.
-                    continue
-                if cand.seq1[ cand.pos - 1 ] == 'R' or cand.seq1[ cand.pos - 1 ] == 'r':
-                    # We found an 'R'. If we already found another, that is also a fail.
-                    if cand_idx > -1:
-                        multiple_r = True
-                    cand_idx = i
-            if cand_idx == -1 or multiple_r:
-                # Here, we either found no 'R', or multiple ones. Either way, we fail.
+            # Found multiple matches. We pick the candidate whose difference looks most like a
+            # mate indicator, and, among equally convincing ones, the one whose difference sits
+            # closest to the end of the file name, where mate indicators usually are.
+            # If none of the candidates has such an indicator, we fail, as in that case, we
+            # cannot determine the right match from the file naming scheme.
+            cand_idx = max(
+                range(len(candidates)),
+                key = lambda i: (mate_confidence(candidates[i]), candidates[i].pos)
+            )
+            best_conf = mate_confidence(candidates[cand_idx])
+            if best_conf == 0:
+                # Here, no candidate has an indication of which one is the mate. We fail.
                 print(colored("Found multiple conflicting match pair candidates.", "red"))
                 print("File " + seq1 + " matches with:")
                 for cand in candidates:
@@ -126,12 +137,37 @@ def get_mates(seqfiles):
                     "in front of the two numbers, like 'R1' and 'R2'."
                 )
                 sys.exit()
+            if best_conf < 2:
+                # The pair we picked is plausible, but not clearly marked as a read pair,
+                # so we ask the user to double check this particular one.
+                print(colored(
+                    "File " + seq1 + " matches more than one other file. We picked " +
+                    candidates[cand_idx].seq2 + ", as its difference is the one closest to " +
+                    "the end of the file name, where mate numbers usually are. Please check " +
+                    "that this pair is correct.", "yellow"
+                ))
             # Here, we have determined a pair that works. Add it to the results, and remove
             # the second sequence from the inputs.
             mates.append(candidates[cand_idx])
             seqfiles.pop(candidates[cand_idx].idx2)
 
     return mates
+
+def control_sample_name(name):
+    # CNVPipe tells experiment and control samples apart by the `control-` prefix of the
+    # sample name (see `rules/common.smk`), but control FASTQ files are rarely named that way:
+    # common naming schemes are `control1_1.fq.gz`, `Control_1.fq.gz`, or `control-A_1.fq.gz`.
+    # We thus rewrite every name that starts with `control` into the form CNVPipe expects,
+    # so that the user does not have to rename their FASTQ files beforehand.
+    # Names that do not start with `control` are returned unchanged.
+    m = re.match(r'control[._-]*(?P<rest>.*)', name, flags=re.IGNORECASE)
+    if m is None:
+        return name
+    # Strip a redundant separator (as in `control-A`), and use the bare name as unit number
+    # if the file is called just `control` (as in `control_1.fq.gz`), so that we always end
+    # up with the `control-` prefix that CNVPipe requires.
+    rest = m.group('rest').strip('._- ')
+    return 'control-' + rest if rest else 'control-1'
 
 def get_sample_name(match):
     # Expects one element of the get_mates function output list,
@@ -143,15 +179,17 @@ def get_sample_name(match):
         name = re.split( '/', match.seq1[:match.pos] )[-1]
         if name[-1:] == 'R' or name[-1:] == 'r':
             name = name[:-1]
-        return name.rstrip( '-_.' )
+        name = name.rstrip( '-_.' )
     else:
         # Remove directory, and try to find the extension to remove
         # (which should always succeed, as we only picked those files in the first place).
         n = re.split( '/', match.seq1 )[-1]
+        name = n
         for s in extensions:
             if n.endswith(s):
-                return n[:-len(s)]
-        return n
+                name = n[:-len(s)]
+                break
+    return control_sample_name( name )
 
 # Helper to check if a file path contains weird characters.
 def valid_filepath( fn ):
