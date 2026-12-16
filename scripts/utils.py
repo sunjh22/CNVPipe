@@ -1,15 +1,14 @@
-#! /usr/bin/env python
+#!/usr/bin/env python3
 
 # Includes all functions used in CNVPipe
-import os, subprocess
+import os
+import subprocess
+from collections import defaultdict
 import pandas as pd
 
 def testSameCNVType(cn1, cn2):
     """Test if two CNVs are the same type"""
-    if (cn1 > 2 and cn2 > 2) or (cn1 < 2 and cn2 < 2):
-        return True
-    else:
-        return False
+    return (cn1 > 2 and cn2 > 2) or (cn1 < 2 and cn2 < 2)
 
 
 def readCNVFile(infile, tool):
@@ -17,15 +16,18 @@ def readCNVFile(infile, tool):
     cnvList = []
     with open(infile) as f:
         for line in f:
-            if line.startswith('chrom'):
+            line = line.strip()
+            if not line or line.startswith('chrom'):
                 continue
-            x = line.strip().split('\t')
+            x = line.split('\t')
             if tool == 'CNVKit':
                 chrom, start, end, cn = x[0], int(x[1]), int(x[2]), int(x[5])
             elif tool in ['MOPS', 'merge']:
                 chrom, start, end, cn = x[0], int(x[1]), int(x[2]), int(x[3])
             elif tool in ['Smoove', 'Delly']:
-                if line.find('_') != -1 and not line.startswith('NC'):
+                # Skip human alt/random/unplaced contigs (e.g. chr1_KI270706v1_random, chrUn_...)
+                # without dropping non-human chromosomes like NC_029256.1 or scaffold_1.
+                if x[0].startswith('chr') and '_' in x[0]:
                     continue
                 chrom, start, end, cn = x[0], int(x[1]), int(x[2]), int(x[3])
             elif tool in ['Bad', 'Normal']:
@@ -59,6 +61,12 @@ def testOverlapped(cnv1, cnv2):
     >>> testOverlapped(['chr1',8,25], ['chr1',10,20])
     True
 
+    >>> testOverlapped(['chr1',10,20], ['chr1',10,20])
+    True
+
+    >>> testOverlapped(['chr1',10,25], ['chr1',10,20])
+    True
+
     >>> testOverlapped(['chr2',10,20], ['chr1',10,20])
     False
     """
@@ -66,10 +74,9 @@ def testOverlapped(cnv1, cnv2):
     c2, s2, e2 = cnv2[0], int(cnv2[1]), int(cnv2[2])
     cnvLen1, cnvLen2 = e1 - s1, e2 - s2
     assert cnvLen1 > 0 and cnvLen2 > 0, "The length of CNV is less than 0, please check your input CNVs."
-    if c1 == c2:
-        if s2 < s1 < e2 or s2 < e1 < e2 or s1 < s2 < e2 < e1:
-            return True
-        
+    if c1 == c2 and s1 < e2 and s2 < e1:
+        return True
+
     return False
 
 
@@ -83,27 +90,17 @@ def calculateOverlapProp(cnv1, cnv2):
     cnvLen1, cnvLen2 = e1 - s1, e2 - s2
     overlap = 0
     assert cnvLen1 > 0 and cnvLen2 > 0, "The length of CNV is less than 0, please check input CNVs"
-    if c1 == c2:
-        if testSameCNVType(cn1, cn2):
-            if s2 <= s1 < e1 <= e2:
-                overlap = e1 - s1
-            elif s2 <= s1 <= e2 < e1:
-                overlap = e2 - s1
-            elif s1 <= s2 < e2 <= e1:
-                overlap = e2 - s2
-            elif s1 < s2 <= e1 <= e2:
-                overlap = e1 - s2
-            else:
-                pass
-    
-    prop1 = round((overlap/cnvLen1), 2)
-    prop2 = round((overlap/cnvLen2), 2)
+    if c1 == c2 and testSameCNVType(cn1, cn2):
+        overlap = max(0, min(e1, e2) - max(s1, s2))
+
+    prop1 = round((overlap / cnvLen1), 2)
+    prop2 = round((overlap / cnvLen2), 2)
     return overlap, prop1, prop2
 
 
 def calculateOverlapProp4Region(cnv1, cnv2):
     """ Calculate the overlapped proportion between CNV and genomic region
-    >>> calculateOverlapProp(['chr1',100,1000], ['chr1',500,1000])
+    >>> calculateOverlapProp4Region(['chr1',100,1000], ['chr1',500,1000])
     (500, 0.56, 1.0)
     """
     c1, s1, e1 = cnv1[0], int(cnv1[1]), int(cnv1[2])
@@ -112,19 +109,10 @@ def calculateOverlapProp4Region(cnv1, cnv2):
     overlap = 0
     assert cnvLen1 > 0 and cnvLen2 > 0, "The length of CNV is less than 0, please check input CNVs"
     if c1 == c2:
-        if s2 <= s1 < e1 <= e2:
-            overlap = e1 - s1
-        elif s2 <= s1 <= e2 < e1:
-            overlap = e2 - s1
-        elif s1 <= s2 < e2 <= e1:
-            overlap = e2 - s2
-        elif s1 < s2 <= e1 <= e2:
-            overlap = e1 - s2
-        else:
-            pass
-    
-    prop1 = round((overlap/cnvLen1), 2)
-    prop2 = round((overlap/cnvLen2), 2)
+        overlap = max(0, min(e1, e2) - max(s1, s2))
+
+    prop1 = round((overlap / cnvLen1), 2)
+    prop2 = round((overlap / cnvLen2), 2)
     return overlap, prop1, prop2
 
 
@@ -146,11 +134,11 @@ def mergeConsecutiveSegments(cnvList, shift=0):
         chrom, start, end, cn = cnvList[i]
         if chrom == tmpChrom and testSameCNVType(tmpCN, cn) and start == tmpEnd + shift:
             tmpEnd = end
-            tmpCN = round((tmpCN+cn)/2)
+            tmpCN = round((tmpCN + cn) / 2)
         else:
             new_cnvList.append([tmpChrom, tmpStart, tmpEnd, tmpCN])
             tmpChrom, tmpStart, tmpEnd, tmpCN = chrom, start, end, cn
-    
+
     new_cnvList.append([tmpChrom, tmpStart, tmpEnd, tmpCN])
     return new_cnvList
 
@@ -160,17 +148,31 @@ def resolveConflictCNVs(cnvList):
     >>> resolveConflictCNVs([['chr1',100,1000,1], ['chr1',500,1200,3], ['chr1',800,2000,4], ['chr2',100,1000,3], ['chr3',100,1000,1], ['chr3',1000,2000,4], ['chr3',1500,2500,4]])
     [['chr2', 100, 1000, 3], ['chr3', 100, 1000, 1]]
     """
-    new_cnvList = []
+    # Deduplicate exact identical entries first, preserving order
+    unique_cnvs = []
+    seen = set()
     for x in cnvList:
-        cnvLen = int(x[2]) - int(x[1])
-        flag = 0
-        for y in cnvList:
-            if x != y:
-                if testOverlapped(x[:3], y[:3]) > 0:
-                    flag = 1
+        key = (x[0], int(x[1]), int(x[2]), int(x[3]))
+        if key not in seen:
+            seen.add(key)
+            unique_cnvs.append(x)
 
-        # the length of identified CNV should be larger than 50bp
-        if flag == 0 and cnvLen >= 100:
+    # Group by chromosome for faster conflict checks
+    by_chrom = defaultdict(list)
+    for idx, x in enumerate(unique_cnvs):
+        by_chrom[x[0]].append((idx, x))
+
+    new_cnvList = []
+    for idx, x in enumerate(unique_cnvs):
+        cnvLen = int(x[2]) - int(x[1])
+        if cnvLen < 100:
+            continue
+        has_conflict = False
+        for jdx, y in by_chrom[x[0]]:
+            if idx != jdx and testOverlapped(x[:3], y[:3]):
+                has_conflict = True
+                break
+        if not has_conflict:
             new_cnvList.append(x)
 
     return new_cnvList
@@ -185,35 +187,41 @@ def mergeCNVFromTools(cnvList, min_threshold=0.75, max_threshold=0.95):
                            ['chr1',1000,1100,1,'mops'], ['chr1',5300,6300,4,'mops'], ['chr4',0,1000,1,'mops']])
     [['chr1', 0, 1200, 1, 'smoove,delly,cnvkit,cnvpytor,mops', 5, 225.0], ['chr1', 2000, 4000, 3, 'smoove', 1, 0.0], ['chr1', 5000, 6000, 4, 'smoove,cnvkit', 2, 90.0], ['chr1', 5300, 6500, 4, 'delly,cnvpytor,mops', 3, 141.7], ['chr2', 0, 1100, 1, 'delly,cnvkit', 2, 81.8], ['chr3', 0, 1100, 1, 'cnvpytor', 1, 0.0], ['chr4', 0, 1000, 1, 'mops', 1, 0.0]]
     """
-    cnvs2 = cnvList[:]
-    mergedCnvs = []
-    while cnvList:
-        cnv1 = cnvList.pop(0)
-        cnvs2.pop(0)
-        cnvs3 = cnvs2[:]
-        count = 0
-        accumLen = 0
-        tmpCN = [cnv1[3]]
-        for i, cnv2 in enumerate(cnvs3):
-            # if overlap proportion is larger than the threshold, extend breakpoints
-            overlap, prop1, prop2 = calculateOverlapProp(cnv1[:4], cnv2[:4])
-            if min(prop1, prop2) > min_threshold or max(prop1, prop2) > max_threshold:
-                # assert cnv1[-1] != cnv2[-1], f"Overlapped CNV from same tool {cnv1[-1]:s}! Please make sure these conflicts are solved before merging"
-                cnv1[1:3] = [min(cnv1[1], cnv2[1]), max(cnv1[2], cnv2[2])]
-                cnv1[-1] = ','.join([cnv1[-1], cnv2[-1]])
-                cnvs2.pop(i-count)
-                accumLen += overlap
-                count += 1
-                tmpCN.append(cnv2[3])
+    # Group deep-copied entries by chromosome preserving first-appearance order
+    by_chrom = {}
+    for item in cnvList:
+        chrom = item[0]
+        if chrom not in by_chrom:
+            by_chrom[chrom] = []
+        by_chrom[chrom].append(list(item))
 
-        tools = set(cnv1[-1].split(','))
-        cnv1[-1] = ",".join(tools)
-        cnv1.append(len(tools))
-        cnv1[3] = (max(tmpCN, key=tmpCN.count))
-        accumFold = round(accumLen * 100 / (int(cnv1[2]) - int(cnv1[1])), 1)   # percentage
-        cnv1.append(accumFold)
-        mergedCnvs.append(cnv1)
-        cnvList = cnvs2[:]
+    mergedCnvs = []
+    for chrom_cnvs in by_chrom.values():
+        while chrom_cnvs:
+            cnv1 = chrom_cnvs.pop(0)
+            remaining = []
+            accumLen = 0
+            tmpCN = [cnv1[3]]
+            for cnv2 in chrom_cnvs:
+                # if overlap proportion is larger than the threshold, extend breakpoints
+                overlap, prop1, prop2 = calculateOverlapProp(cnv1[:4], cnv2[:4])
+                if min(prop1, prop2) > min_threshold or max(prop1, prop2) > max_threshold:
+                    cnv1[1:3] = [min(cnv1[1], cnv2[1]), max(cnv1[2], cnv2[2])]
+                    cnv1[-1] = ','.join([cnv1[-1], cnv2[-1]])
+                    accumLen += overlap
+                    tmpCN.append(cnv2[3])
+                else:
+                    remaining.append(cnv2)
+
+            # Deduplicate tools while preserving deterministic tool priority order
+            tools = list(dict.fromkeys(cnv1[-1].split(',')))
+            cnv1[-1] = ",".join(tools)
+            cnv1.append(len(tools))
+            cnv1[3] = max(tmpCN, key=tmpCN.count)
+            accumFold = round(accumLen * 100 / (int(cnv1[2]) - int(cnv1[1])), 1)   # percentage
+            cnv1.append(accumFold)
+            mergedCnvs.append(cnv1)
+            chrom_cnvs = remaining
 
     return mergedCnvs
 
@@ -221,11 +229,20 @@ def mergeCNVFromTools(cnvList, min_threshold=0.75, max_threshold=0.95):
 def readCNV2DataFrame(infile, recurrent=False):
     """Read output from CNVPipe, convert into a DataFrame"""
     if not recurrent:
-        cnv_df = pd.read_csv(infile, sep='\t', usecols=[0,1,2,3],
-                             dtype={'chrom':str, 'start':int, 'end':int, 'cn':int})
+        cnv_df = pd.read_csv(infile, sep='\t', usecols=[0, 1, 2, 3])
+        cnv_df.columns = ['chrom', 'start', 'end', 'cn']
     else:
-        cnv_df = pd.read_csv(infile, sep='\t', usecols=[0,1,2,3,4],
-                             dtype={'chrom':str, 'start':int, 'end':int, 'cn':int, 'samples':str})
+        cnv_df = pd.read_csv(infile, sep='\t', usecols=[0, 1, 2, 3, 4])
+        cnv_df.columns = ['chrom', 'start', 'end', 'cn', 'samples']
+    if cnv_df.empty:
+        cnv_df.insert(3, 'cnv', [])
+        return cnv_df.drop('cn', axis=1)
+    cnv_df['chrom'] = cnv_df['chrom'].astype(str)
+    cnv_df['start'] = cnv_df['start'].astype(int)
+    cnv_df['end'] = cnv_df['end'].astype(int)
+    cnv_df['cn'] = cnv_df['cn'].astype(int)
+    if recurrent:
+        cnv_df['samples'] = cnv_df['samples'].astype(str)
     cnv = ['DUP' if cn_value > 2 else 'DEL' for cn_value in cnv_df['cn']]
     cnv_df.insert(3, 'cnv', cnv)
     return (cnv_df.iloc[:10].drop('cn', axis=1) if not recurrent else cnv_df.drop('cn', axis=1))
@@ -233,23 +250,24 @@ def readCNV2DataFrame(infile, recurrent=False):
 
 def samplotPlot(cnvs, smp_name, control, recurrent=False):
     """Use samplot to plot reads distribution for CNVs"""
-    chrom, start, end, cnv = cnvs
+    chrom, start, end, cnv = str(cnvs[0]), int(cnvs[1]), int(cnvs[2]), str(cnvs[3])
     size = end - start
-    plot_start = start - round(size/10)
-    plot_end = end + round(size/10)
-    bamFile = [f'mapped/{sample}.bam' for sample in smp_name]
-    ctrbams = f'mapped/{control}.bam' if control else ""
-    tgt_dir = 'res/report/'+smp_name[0] if not recurrent else 'res/report/recurrentCNVs'
-    if not os.path.exists(tgt_dir):
-        os.makedirs(tgt_dir, exist_ok=True)
-    outFile = os.path.join(tgt_dir, chrom+'_'+str(start)+'_'+str(end)+'_'+cnv+'.png')
+    plot_start = max(1, start - round(size / 10))
+    plot_end = end + round(size / 10)
+    names = list(smp_name)
+    bamFiles = [f'mapped/{sample}.bam' for sample in smp_name]
+    if control:
+        names.append(control)
+        bamFiles.append(f'mapped/{control}.bam')
+    tgt_dir = 'res/report/' + smp_name[0] if not recurrent else 'res/report/recurrentCNVs'
+    os.makedirs(tgt_dir, exist_ok=True)
+    outFile = os.path.join(tgt_dir, f'{chrom}_{start}_{end}_{cnv}.png')
     subprocess.run(['samplot', 'plot',
-                    '-n', *smp_name, control,
-                    '-b', *bamFile, ctrbams,
+                    '-n', *names,
+                    '-b', *bamFiles,
                     '-c', chrom,
                     '-s', str(plot_start),
                     '-e', str(plot_end),
-                    # '-t', cnv,
                     '-w', '300',
                     '--same_yaxis_scales',
                     '--max_coverage_points', '1000',
@@ -259,26 +277,13 @@ def samplotPlot(cnvs, smp_name, control, recurrent=False):
                     '--marker_size', '1',
                     '--dpi', '100',
                     '-H', '2',
-                    '-W', str(len(smp_name)*2+2),
-                    '-o', outFile])
-    
-
-# def concat_pngs(outFile):
-#     """Concatnate several png pictures into a PDF file"""
-#     smp_name = os.path.basename(outFile).split('.')[0]
-#     files = os.listdir('res/report/'+smp_name)
-#     img_open_list = []
-#     for file in files:
-#         img_open = Image.open('res/report/'+smp_name+'/'+file)
-#         if img_open.mode != 'RGB':
-#             img_open = img_open.convert('RGB')
-#         img_open_list.append(img_open)
-#     img1 = img_open_list[0]
-#     img_open_list = img_open_list[1:]
-#     img1.save(outFile, 'PDF', resolution=300, save_all=True, append_images=img_open_list)
+                    '-W', str(len(names) * 2),
+                    '-o', outFile], check=True)
 
 
 if __name__ == '__main__':
 
     import doctest
-    doctest.testmod()
+    failures, _ = doctest.testmod()
+    if failures:
+        raise SystemExit(1)

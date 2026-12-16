@@ -1,12 +1,18 @@
-#! /usr/bin/env python
+#!/usr/bin/env python3
 
 import os
 from utils import readCNV2DataFrame, samplotPlot
 
 cnvFile = snakemake.input[0]
-control = snakemake.params[0]
-smp_name = os.path.basename(cnvFile).split('.')[0]
+control = snakemake.params.control
+smp_name = snakemake.wildcards.sample
+out_dir = snakemake.output[0]
+
+# Always create output directory so Snakemake succeeds even when 0 CNVs are called
+os.makedirs(out_dir, exist_ok=True)
+
 cnv_df = readCNV2DataFrame(cnvFile)
 for _index, row in cnv_df.iterrows():
-    samplotPlot(row, [smp_name], control)
+    samplotPlot([row['chrom'], row['start'], row['end'], row['cnv']], [smp_name], control)
+
 
