@@ -3,11 +3,15 @@
 
 import sys
 import subprocess
-import xml.etree.cElementTree as ET
+import xml.etree.ElementTree as ET
+
+if len(sys.argv) < 2:
+    print("failed")
+    sys.exit(0)
 
 # Validate job ID (only allow alphanumeric, dots, and brackets for array jobs)
 jobid = sys.argv[1]
-if not all(c.isalnum() or c in '.-[]' for c in jobid):
+if not jobid or not all(c.isalnum() or c in '.-[]' for c in jobid):
     print("failed")
     sys.exit(0)
 
@@ -27,5 +31,6 @@ try:
     else:
         print("running")
 
-except (subprocess.CalledProcessError, IndexError) as e:
+except (subprocess.CalledProcessError, IndexError, ET.ParseError):
     print("failed")
+

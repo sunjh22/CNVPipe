@@ -95,14 +95,17 @@ You can also run specific rules separately, for example, if you are interested i
     snakemake --use-conda --cores 10 --directory /your/working/directory all_delly
 
 Other options include:
+- all_prep: only build reference genome indices
 - all_fastp: only do reads filtering
-- all_bwa: only do bwa mapping and base recalibration
+- all_bwamem: only do bwa mapping and base recalibration
 - all_gatk: only do GATK SNP calling
 - all_freebayes: only do Freebayes SNP calling
 - all_cnvkit: only run CNVKit
 - all_cnvpytor: only run CNVpytor
-- all_cnmops: only run cn.MOPS
+- all_mops: only run cn.MOPS
 - all_smoove: only run Smoove
+- all_merge_CNVCall: only merge calls across tools
+- all_duphold: only run duphold scoring
 
 Snakemake also provides an option to generate a graph showing all connected rules by
 

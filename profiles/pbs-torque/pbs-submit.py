@@ -46,148 +46,102 @@ jobscript = sys.argv[-1]
 
 job_properties = read_job_properties(jobscript)
 
-atime=""
-acc_string=""
-pbs_time=""
-chkpt=""
-pref=""
-dd=""
-rd=""
-se=""
-ft=""
-hold=""
-j=""
-resource=""
-mail=""
-mailuser=""
-jname=""
-so=""
-priority=""
-proxy=""
-q=""
-ar=""
-user=""
-ev=""
-eall=""
-wd=""
-add=""
-depend=""
-resourceparams=""
-extras=""
+err_path = args.e
+out_path = args.o
 
+if "cluster" in job_properties:
+    cluster = job_properties["cluster"]
+    if "error" in cluster:
+        err_dir = os.path.dirname(cluster["error"])
+        if err_dir:
+            os.makedirs(err_dir, exist_ok=True)
+        err_path = cluster["error"]
+    if "output" in cluster:
+        out_dir = os.path.dirname(cluster["output"])
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        out_path = cluster["output"]
 
-if args.depend:
-	depend_ids = [m for m in args.depend.split() if m]
-	if depend_ids:
-		depend = "depend=afterok:" + ":".join(depend_ids)
-
-if args.positional:
-	for m in args.positional:
-		extras = extras + " " + m
-
-if args.a: atime = " -a " + args.a
-if args.A: acc_string = " -A " + args.A
-if args.b: pbs_time = " -b " + args.b
-if args.c: chkpt = " -c " + args.c
-if args.C: pref = " -C " + args.C
-if args.d: dd = " -d " + args.d
-if args.D: rd = " -D " + args.D
-if args.e: se = " -e " + args.e
-if args.f: ft = " -f"
-if args.h: hold = " -h"
-if args.j: j = " -j " + args.j
-if args.l: resource = " -l " + args.l
-if args.m: mail = " -m " + args.m
-if args.M: mailuser = " -M " + args.M
-if args.N: jname = " -N " + args.N
-if args.o: so = " -o " + args.o
-if args.p: priority = " -p " + args.p
-if args.P: proxy = " -P " + args.P
-if args.q: q = " -q " + args.q
-if args.t: ar = " -t " + args.t
-if args.u: user = " -u " + args.u
-if args.v: ev = " -v " + args.v
-if args.V: eall = " -V"
-if args.w: wd = " -w " + args.w
-if args.W: add = args.W
-
-nodes=""
-ppn=""
-mem=""
-walltime=""
+nodes = ""
+ppn = ""
+mem = ""
+walltime = ""
 
 if "threads" in job_properties:
     ppn = "ppn=" + str(job_properties["threads"])
 
 if "resources" in job_properties:
     resources = job_properties["resources"]
-    if "nodes" in resources: nodes="nodes=" + str(resources["nodes"])
-    if ppn and not nodes : nodes="nodes=1"
-    if "mem" in resources: mem="mem=" + str(resources["mem"])
-    if "walltime" in resources: walltime="walltime=" + str(resources["walltime"])
+    if "nodes" in resources:
+        nodes = "nodes=" + str(resources["nodes"])
+    if "mem" in resources:
+        mem = "mem=" + str(resources["mem"])
+    if "walltime" in resources:
+        walltime = "walltime=" + str(resources["walltime"])
 
-if nodes or ppn or mem or walltime: resourceparams = " -l \""
-if nodes: resourceparams = resourceparams + nodes
-if nodes and ppn: resourceparams = resourceparams + ":" + ppn
-if nodes and mem: resourceparams = resourceparams + ","
-if mem: resourceparams = resourceparams + mem
-if walltime and (nodes or mem): resourceparams = resourceparams + ","
-if walltime: resourceparams = resourceparams + walltime
-if nodes or mem or walltime: resourceparams = resourceparams + "\""
-
-if "cluster" in job_properties:
-    cluster = job_properties["cluster"]
-    if "error" in cluster:
-        os.makedirs(os.path.dirname(cluster["error"]), exist_ok=True)
-        se = " -e " + cluster["error"]
-    if "output" in cluster:
-        os.makedirs(os.path.dirname(cluster["output"]), exist_ok=True)
-        so = " -o " + cluster["output"]
+if ppn and not nodes:
+    nodes = "nodes=1"
 
 # Build argument list safely (no shell=True to avoid injection)
 cmd_args = ["qsub"]
-if atime: cmd_args.extend(["-a", args.a])
-if acc_string: cmd_args.extend(["-A", args.A])
-if pbs_time: cmd_args.extend(["-b", args.b])
-if chkpt: cmd_args.extend(["-c", args.c])
-if pref: cmd_args.extend(["-C", args.C])
-if dd: cmd_args.extend(["-d", args.d])
-if rd: cmd_args.extend(["-D", args.D])
-if se: cmd_args.extend(["-e", args.e])
-if ft: cmd_args.append("-f")
-if hold: cmd_args.append("-h")
-if j: cmd_args.extend(["-j", args.j])
-if resource: cmd_args.extend(["-l", args.l])
-if mail: cmd_args.extend(["-m", args.m])
-if mailuser: cmd_args.extend(["-M", args.M])
-if jname: cmd_args.extend(["-N", args.N])
-if so: cmd_args.extend(["-o", args.o])
-if priority: cmd_args.extend(["-p", args.p])
-if proxy: cmd_args.extend(["-P", args.P])
-if q: cmd_args.extend(["-q", args.q])
-if ar: cmd_args.extend(["-t", args.t])
-if user: cmd_args.extend(["-u", args.u])
-if ev: cmd_args.extend(["-v", args.v])
-if eall: cmd_args.append("-V")
-if wd: cmd_args.extend(["-w", args.w])
-if add: cmd_args.extend(["-W", add])
-# Resource list from job properties
-if nodes or ppn or mem or walltime:
-    res_list = []
-    if nodes: res_list.append(nodes)
-    if ppn: res_list.append(ppn)
-    if mem: res_list.append(mem)
-    if walltime: res_list.append(walltime)
+if args.a: cmd_args.extend(["-a", args.a])
+if args.A: cmd_args.extend(["-A", args.A])
+if args.b: cmd_args.extend(["-b", args.b])
+if args.c: cmd_args.extend(["-c", args.c])
+if args.C: cmd_args.extend(["-C", args.C])
+if args.d: cmd_args.extend(["-d", args.d])
+if args.D: cmd_args.extend(["-D", args.D])
+if err_path: cmd_args.extend(["-e", err_path])
+if args.f: cmd_args.append("-f")
+if args.h: cmd_args.append("-h")
+if args.j: cmd_args.extend(["-j", args.j])
+if args.l: cmd_args.extend(["-l", args.l])
+if args.m: cmd_args.extend(["-m", args.m])
+if args.M: cmd_args.extend(["-M", args.M])
+if args.N: cmd_args.extend(["-N", args.N])
+if out_path: cmd_args.extend(["-o", out_path])
+if args.p: cmd_args.extend(["-p", args.p])
+if args.P: cmd_args.extend(["-P", args.P])
+if args.q: cmd_args.extend(["-q", args.q])
+if args.t: cmd_args.extend(["-t", args.t])
+if args.u: cmd_args.extend(["-u", args.u])
+if args.v: cmd_args.extend(["-v", args.v])
+if args.V: cmd_args.append("-V")
+if args.w: cmd_args.extend(["-w", args.w])
+
+# Combine -W attributes (PBS qsub overrides earlier -W flags if repeated)
+w_attrs = []
+if args.W:
+    w_attrs.append(args.W)
+if args.depend:
+    depend_ids = [m for m in args.depend.split() if m]
+    if depend_ids:
+        w_attrs.append("depend=afterok:" + ":".join(depend_ids))
+if w_attrs:
+    cmd_args.extend(["-W", ",".join(w_attrs)])
+
+# Resource list from job properties (PBS syntax: nodes=N:ppn=P,mem=...,walltime=...)
+res_list = []
+if nodes and ppn:
+    res_list.append(f"{nodes}:{ppn}")
+elif nodes:
+    res_list.append(nodes)
+if mem:
+    res_list.append(mem)
+if walltime:
+    res_list.append(walltime)
+if res_list:
     cmd_args.extend(["-l", ",".join(res_list)])
-if depend: cmd_args.extend(["-W", depend])
-if extras: cmd_args.append(extras.strip())
-# Append the jobscript
+
+# Extra positional arguments (excluding the trailing jobscript itself to avoid duplication)
+if args.positional:
+    extra_pos = [m for m in args.positional if m]
+    if extra_pos and extra_pos[-1] == jobscript:
+        extra_pos = extra_pos[:-1]
+    cmd_args.extend(extra_pos)
+
+# Append the jobscript once
 cmd_args.append(jobscript)
 
-try:
-    res = subprocess.run(cmd_args, check=True, stdout=subprocess.PIPE)
-except subprocess.CalledProcessError as e:
-    raise e
-
-res = res.stdout.decode()
-print(res.strip())
+res = subprocess.run(cmd_args, check=True, stdout=subprocess.PIPE)
+print(res.stdout.decode().strip())

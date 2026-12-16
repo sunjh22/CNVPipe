@@ -4,8 +4,12 @@ Usage: python generateTable.py <directory-with-fastq-files> [<samples.tsv>]"""
 
 import sys, os
 import re
-from termcolor import colored
 from collections import namedtuple
+try:
+    from termcolor import colored
+except ImportError:
+    def colored(text, *_args, **_kwargs):
+        return text
 
 # Valid extensions for fastq files that we are looking for.
 extensions = [ ".fastq", ".fa", ".fq", ".fastq.gz", ".fa.gz", ".fq.gz" ]
@@ -136,7 +140,7 @@ def get_mates(seqfiles):
                     "renaming your files so that the intended match pairs have the letter 'R' "
                     "in front of the two numbers, like 'R1' and 'R2'."
                 )
-                sys.exit()
+                sys.exit(1)
             if best_conf < 2:
                 # The pair we picked is plausible, but not clearly marked as a read pair,
                 # so we ask the user to double check this particular one.
@@ -261,20 +265,27 @@ def write_table(mates, outfile):
     print(colored("Found " + str(mate_cnt) + " mates.", "green"))
     print(colored("Found " + str(len(mates) - mate_cnt) + " singles.", "yellow"))
 
+    # Warn about duplicate sample names (CNVPipe requires unique sample names)
+    dup_names = [k for k, v in samplenames.items() if v > 1]
+    if dup_names:
+        print(colored(
+            "Warning: duplicate sample names detected (" + ", ".join(sorted(dup_names)) + "). "
+            "CNVPipe requires unique sample names in samples.tsv; please review and rename "
+            "duplicate entries before running the pipeline.", "yellow"
+        ))
+
     # Warn about invalid file names
     if invalid_samples > 0:
         print(colored(
-            "Out of these, " + str(invalid_samples) + " sample names contain invalid characters.",
+            "Out of these, " + str(invalid_samples) + " sample names contain invalid characters. "
             "This might cause trouble when using CNVPipe with these files. "
-            "Please consider to use the `copy-samples.py` script with the `--clean` option "
-            "to fix these sample names.", "red"
+            "Please use only alpha-numeric characters, dots, dashes, and underscores.", "red"
         ))
     if invalid_files > 0:
         print(colored(
-            "Out of these, " + str(invalid_files) + " fastq files contain invalid characters.",
+            "Out of these, " + str(invalid_files) + " fastq files contain invalid characters. "
             "This might cause trouble when using CNVPipe with these files. "
-            "Please consider to use the `copy-samples.py` script with the `--clean` option "
-            "to fix these file names.", "red"
+            "Please use only alpha-numeric characters, dots, dashes, and underscores.", "red"
         ))
 
 def yes_or_no(question):
