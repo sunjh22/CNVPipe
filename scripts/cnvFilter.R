@@ -13,6 +13,15 @@ vcf_file <- args[2]
 out_file <- args[3]
 vcf_source <- args[4]
 
+cnv <- read.delim(cnv_file, stringsAsFactors = FALSE)
+
+# Handle empty CNV input gracefully
+if (nrow(cnv) == 0) {
+    cnv$CNVfilteR <- character(0)
+    write.table(subset(cnv, select = -c(sample)), file = out_file, sep = '\t', quote = FALSE, row.names = FALSE)
+    quit(save = "no", status = 0)
+}
+
 # Load copy number data
 cnv_gr <- loadCNVcalls(cnvs.file = cnv_file, chr.column = 'chromosome', start.column = 'start', end.column = 'end',
                        cnv.column = 'cnv', sample.column = 'sample', genome = 'hg38')
@@ -26,14 +35,20 @@ cnv_filter <- filterCNVs(temp_cnv_gr, vcfs)
 
 # Get filtered CNVs
 filtered <- cnv_filter$cnvs[cnv_filter$cnvs$filter == TRUE]
-filtered0 <- data.frame(chromosome = seqnames(filtered),
-                        start = start(filtered),
-                        end = end(filtered),
-                        CNVfilteR = rep('False', length(filtered)))
+if (length(filtered) == 0) {
+    cnv$CNVfilteR <- 'True'
+} else {
+    filtered0 <- data.frame(
+        chromosome = as.character(seqnames(filtered)),
+        start = start(filtered),
+        end = end(filtered),
+        CNVfilteR = rep('False', length(filtered)),
+        stringsAsFactors = FALSE
+    )
+    filtered0 <- dplyr::distinct(filtered0)
+    cnv <- dplyr::left_join(cnv, filtered0, by = c('chromosome', 'start', 'end'))
+    cnv$CNVfilteR[is.na(cnv$CNVfilteR)] <- 'True'
+}
 
-# Label filtered CNVs in original bed file
-cnv <- read.delim(cnv_file)
-cnv <- dplyr::left_join(cnv, filtered0, by = c('chromosome', 'start', 'end'))
-cnv$CNVfilteR[is.na(cnv$CNVfilteR)] <- 'True'
+write.table(subset(cnv, select = -c(sample)), file = out_file, sep = '\t', quote = FALSE, row.names = FALSE)
 
-write.table(subset(cnv, select=-c(sample)), file = out_file, sep = '\t', quote = F, row.names = F)

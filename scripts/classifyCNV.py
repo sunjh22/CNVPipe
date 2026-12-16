@@ -51,6 +51,8 @@ def parse_infile(infile):
     parsed_outfile = open(cleaned_bed_path, 'w')
     for line in bed_infile:
         fields = line.strip().split()
+        if not fields:
+            continue
         if len(fields) < 4:
             sys.exit("ERROR: the input file must have at least 4 columns")
         # check that the line starts with the chromosome number, skip the line if it does not
@@ -58,8 +60,8 @@ def parse_infile(infile):
                                  '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20',
                                  '21', '22']:
             continue
-        # don't keep alternative contigs
-        if fields[0].endswith('alt') or fields[0].startswith('chromosome') or fields[0].startswith('chrom'):
+        # don't keep alternative/random/unplaced contigs or headers
+        if '_' in fields[0] or fields[0].endswith('alt') or fields[0].startswith('chromosome') or fields[0].startswith('chrom'):
             continue
         # determine the cnv type based on the cn
         if int(fields[3]) < 2:
@@ -106,21 +108,30 @@ def run_bedtools_intersect(file_b_type):
     if file_b_type == 'genes':
         # Pipe chain: bedtools intersect | cut | sort -u > result
         with open(result_path, 'w') as out_f:
-            intersect_proc = Popen(cmd, stdout=PIPE, stderr=PIPE)
+            intersect_proc = Popen(cmd, stdout=PIPE)
             cut_proc = Popen(['cut', '-f1-4,6-9'], stdin=intersect_proc.stdout, stdout=PIPE)
             intersect_proc.stdout.close()
             sort_proc = Popen(['sort', '-u'], stdin=cut_proc.stdout, stdout=out_f)
             cut_proc.stdout.close()
             sort_proc.communicate()
-            if sort_proc.returncode != 0:
-                print(f"ERROR when running BEDTools on {file_b_type}")
+            cut_rc = cut_proc.wait()
+            intersect_rc = intersect_proc.wait()
+            if intersect_rc != 0 or cut_rc != 0 or sort_proc.returncode != 0:
+                print(
+                    f"ERROR when running BEDTools on {file_b_type} "
+                    f"(bedtools={intersect_rc}, cut={cut_rc}, sort={sort_proc.returncode})",
+                    file=sys.stderr,
+                )
                 sys.exit(1)
     else:
         with open(result_path, 'w') as out_f:
             intersect_proc = Popen(cmd, stdout=out_f, stderr=PIPE)
-            intersect_proc.communicate()
+            _, stderr_out = intersect_proc.communicate()
             if intersect_proc.returncode != 0:
-                print(f"ERROR when running BEDTools on {file_b_type}")
+                print(
+                    f"ERROR when running BEDTools on {file_b_type}: {stderr_out.decode(errors='replace')}",
+                    file=sys.stderr,
+                )
                 sys.exit(1)
 
 
@@ -799,7 +810,7 @@ def generate_results(detailed_results, cnv_list, sensitive_genes, cnv_genes_tmp,
             detailed_results[cnv][k] = str(detailed_results[cnv][k])
 
         # print results to file
-        cnv_info = cnv.strip().split('_')
+        cnv_info = cnv.strip().rsplit('_', 3)
         formatted_result = '\t'.join([cnv, cnv_info[0], cnv_info[1], cnv_info[2], cnv_info[3], status,
                                       str(format(final_score, '.2f'))]) + '\t'
         formatted_result += '\t'.join(detailed_results[cnv].values()) + '\t'
@@ -818,6 +829,8 @@ if __name__ == "__main__":
     parser.add_argument('--infile', required=True,
                         help='Input file in BED format; the first four columns should be chromosome, start position, '
                             'end position, CNV type (DEL or DUP).')
+    parser.add_argument('--outfile', default=None,
+                        help='Optional output path for the ClassifyCNV scoresheet file.')
     parser.add_argument('--GenomeBuild', required=True, choices=['hg19', 'hg38'],
                         help='Human assembly version (hg19 or hg38).')
     parser.add_argument('--cores', type=int, default=1, help='Maximum number of threads to use. Default: 1')
@@ -831,19 +844,26 @@ if __name__ == "__main__":
     if True:
         
         # Printed results
-        sample0 = os.path.basename(args.infile).split('.')[0]
-        scoresheet_filename = sample0 + '.classifycnv.txt'
+        if args.outfile:
+            scoresheet_filename = os.path.abspath(args.outfile)
+            main_results_folder = os.path.dirname(scoresheet_filename) or os.getcwd()
+            os.makedirs(main_results_folder, exist_ok=True)
+            out_base = os.path.basename(scoresheet_filename)
+            if out_base.endswith('.classifycnv.txt'):
+                sample0 = out_base[:-len('.classifycnv.txt')]
+            else:
+                sample0 = os.path.splitext(out_base)[0]
+        else:
+            sample0 = os.path.basename(args.infile).split('.')[0]
+            main_results_folder = os.path.abspath('res/classifycnv')
+            os.makedirs(main_results_folder, exist_ok=True)
+            scoresheet_filename = os.path.join(main_results_folder, sample0 + '.classifycnv.txt')
 
         # Default results path
         home_dir = args.absPath  # from the absPath parameter, eg ~/data3/jhsun/github-repo/CNVPipe
 
-        main_results_folder = 'res/classifycnv'
-        os.makedirs(main_results_folder, exist_ok=True)
-
-        #intermediate_folder = 'Intermediate_files'
-        intermediate_folder = os.path.join('logs/classifycnv', sample0)
+        intermediate_folder = os.path.abspath(os.path.join('logs/classifycnv', sample0))
         os.makedirs(intermediate_folder, exist_ok=True)
-        intermediate_folder = os.path.join('../..', intermediate_folder)
         
         # Filename for the cleaned input
         cleaned_bed = 'infile.cleaned.bed'
@@ -926,8 +946,7 @@ if __name__ == "__main__":
         breakpoints = dict()  # stores intragenic CNVs
 
     infile_path = os.path.abspath(args.infile)
-    os.chdir(main_results_folder)
-    
+
     cnv_list = parse_infile(infile_path)  # save each CNV as chr_start_end_type and print a new file for BEDTools
 
     # make empty result dictionaries

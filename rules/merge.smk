@@ -64,7 +64,7 @@ rule cnvpipe_convert:
     output:
         "res/CNVpipe/{sample}.bed",
     shell:
-        "awk '$7>0 && $12>=2' {input} | cut -f 1-13 > {output}"
+        "awk -F'\t' 'NR==1 || ($7+0>0 && $12+0>=2)' {input} | cut -f 1-13 > {output}"
 
 localrules: all_cnvpipe_convert
 rule all_cnvpipe_convert:
@@ -77,20 +77,20 @@ rule all_cnvpipe_convert:
 rule cnvfilter_call:
     input:
         bed = rules.duphold_convert.output,
-        vcf = (rules.gatk_applyVQSR.output if config['settings']['gatk-snp'] and config['params']['binSize'] < 4000
+        vcf = (rules.gatk_applyVQSR.output if config.get('settings', {}).get('gatk-snp', False) and config['params']['binSize'] < 4000
                 else rules.freebayes_filter.output.snp),
     output:
         "res/cnvfilter/{sample}.bed",
     params:
         absPath = config['params']['absPath'],
-        vcf_source = ("HaplotypeCaller" if config['settings']['gatk-snp'] and config['params']['binSize'] < 4000
+        vcf_source = ("HaplotypeCaller" if config.get('settings', {}).get('gatk-snp', False) and config['params']['binSize'] < 4000
                         else "freeBayes"),
     log:
         "logs/cnvfilter/{sample}.log"
     conda:
         "../envs/cnmops.yaml"
     shell:
-        "Rscript {params.absPath}/scripts/cnvFilter.R {input.bed} {input.vcf} {output} {params.vcf_source} > {log} 2>&1"           
+        "Rscript {params.absPath}/scripts/cnvFilter.R {input.bed} {input.vcf} {output} {params.vcf_source} > {log} 2>&1"
 
 # Calculate overlap fraction with low-complexity region and assign 'good score' (4. GS)
 # Calculate overlap fraction with low-mappable regions and assign 'map score' (. MS)
@@ -101,14 +101,16 @@ rule good_normal_score:
     output:
         "res/merge/{sample}.goodscore.bed",
     params:
-        badList = config['data']['smoove-exclude'],
-        lowMapList = config['data']['low-mappable'],
-        normalList = config['data']['normal-common-cnv'],
+        badList = config['data'].get('smoove-exclude', ''),
+        lowMapList = config['data'].get('low-mappable', ''),
+        normalList = config['data'].get('normal-common-cnv', ''),
     script:
         "../scripts/goodNormalScore.py"
 
 # Apply ClassifyCNV and assign 'pathogenicity score' (6. PS)
 # NOTE: ClassifyCNV is human-genome specific.
+ruleorder: recurrent_classifyCNV > classifycnv_predict
+
 rule classifycnv_predict:
     input:
         rules.good_normal_score.output,
@@ -124,7 +126,7 @@ rule classifycnv_predict:
         "../envs/classifycnv.yaml"
     shell:
         "python {params.absPath}/scripts/classifyCNV.py --absPath {params.absPath} --infile {input}"
-        " --GenomeBuild {params.genomeBuild} --cores {threads} >{log} 2>&1"
+        " --outfile {output} --GenomeBuild {params.genomeBuild} --cores {threads} >{log} 2>&1"
 
 # Convert ClassifyCNV output to well-formated CNV bed file.
 rule classifycnv_convert:
@@ -146,7 +148,7 @@ if config['params']['binSize'] < 40000:
         output:
             "res/CNVPipe/{sample}.bed",
         shell:
-            "(head -n1 {input}; awk '$12>=2 && $7>0 && $14==\"True\"' {input} | sort -Vk 1 -k 2,3n) > {output}"
+            "(head -n1 {input}; awk -F'\t' 'NR>1 && $12+0>=2 && $7+0>0 && $14==\"True\"' {input} | sort -Vk 1 -k 2,3n) > {output}"
 else:
     rule CNVPipe_convert:
         input:
@@ -154,7 +156,7 @@ else:
         output:
             "res/CNVPipe/{sample}.bed",
         shell:
-            "(head -n1 {input}; awk '($12>=2 || $11~/mops/) && $14==\"True\"' {input} | sort -Vk 1 -k 2,3n) > {output}"
+            "(head -n1 {input}; awk -F'\t' 'NR>1 && ($12+0>=2 || $11~/mops/) && $14==\"True\"' {input} | sort -Vk 1 -k 2,3n) > {output}"
 
 # Prioritize CNVs based on all score metrics, pathogenicity has very big weight.
 rule CNVPipe_prioritize:
@@ -162,6 +164,8 @@ rule CNVPipe_prioritize:
         rules.CNVPipe_convert.output,
     output:
         "res/CNVPipe/{sample}.priority.bed",
+    conda:
+        "../envs/report.yaml"
     script:
         "../scripts/cnvpipeConvert.py"
 
@@ -172,7 +176,7 @@ rule find_recurrent_cnvs:
     output:
         "temp/recurrent/recurrent.bed",
     params:
-        sampleNumThe = config['params']['recurrent-threshold'],
+        sampleNumThe = config['params'].get('recurrent-threshold', 5),
     script:
         "../scripts/findRecurrentCNV.py"
 
@@ -182,7 +186,7 @@ rule recurrent_sort:
     output:
         "temp/recurrent/recurrent.sort.bed",
     shell:
-        "sort -Vk 1 -k 2,3n {input} > {output}"
+        "(head -n1 {input}; tail -n +2 {input} | sort -Vk 1 -k 2,3n) > {output}"
 
 rule recurrent_classifyCNV:
     input:
@@ -192,11 +196,14 @@ rule recurrent_classifyCNV:
     params:
         absPath = config['params']['absPath'],
         genomeBuild = config.get('params', {}).get('genome-build', 'hg38'),
+    threads: 2
     log:
         "logs/recurrent/recurrent.classifyCNV.log"
+    conda:
+        "../envs/classifycnv.yaml"
     shell:
         "python {params.absPath}/scripts/classifyCNV.py --absPath {params.absPath} --infile "
-        "{input} --GenomeBuild {params.genomeBuild} --cores {threads} >{log} 2>&1; "
+        "{input} --outfile {output} --GenomeBuild {params.genomeBuild} --cores {threads} >{log} 2>&1"
 
 rule recurrent_classifyCNV_convert:
     input:
