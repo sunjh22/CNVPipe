@@ -7,13 +7,14 @@
 rule gatk_haplotypeCaller:
     input:
         "mapped/{sample}.bam.bai",
+        fai = config['data']['genome'] + ".fai",
         ref_dict = genome_dict(),
         bam = "mapped/{sample}.bam",
     output:
         vcf = "temp/gatk/{sample}.raw_variants.vcf.gz",
     params:
         ref = config['data']['genome'],
-        dbsnp = config['data']['gatk-dbsnp'],
+        dbsnp = config['data'].get('gatk-dbsnp', ''),
         java_heap = config.get('params', {}).get('gatk', {}).get('java-heap-hc', '20'),
     threads: 2
     log:
@@ -37,9 +38,9 @@ rule gatk_variantRecalibrator:
     params:
         ref = config['data']['genome'],
         java_heap = config.get('params', {}).get('gatk', {}).get('java-heap', '4'),
-        hapmap = config['data']['gatk-hapmap'],
-        omni = config['data']['gatk-omni'],
-        geno1000 = config['data']['gatk-1000g'],
+        hapmap = config['data'].get('gatk-hapmap', ''),
+        omni = config['data'].get('gatk-omni', ''),
+        geno1000 = config['data'].get('gatk-1000g', ''),
     threads: 2
     log:
         "logs/gatk/{sample}.variantRecalibrator.log"

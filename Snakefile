@@ -6,18 +6,19 @@ configfile: "config.yaml"
 # Include config file, get sample and control names, print CNVPipe interface
 include: "rules/common.smk"
 
-# Do quality control and read alignment if input files are fastq, otherwise skip these steps
-if not config['params']['bam-input']:
-    # Build genome index, BWA index and GATK dictionary for reference genome if they are not existed
-    include: "rules/pre-processing.smk"
+# Reference indexing (faidx, sequence dictionary) and BAM indexing are always available,
+# including in bam-input mode, so missing indices are created automatically.
+include: "rules/pre-processing.smk"
 
+# Do quality control and read alignment if input files are fastq, otherwise skip these steps
+if not config['params'].get('bam-input', False):
     # Reads filtering by Fastp
     include: "rules/fastp.smk"
 
     # Map reads with BWA
     include: "rules/bwamem.smk"
 
-if config['params']['single-cell']:
+if config['params'].get('single-cell', False):
     include: "rules/varbin.smk"
 else:
     # Automatically determine bin size
@@ -44,14 +45,14 @@ else:
     include: "rules/report.smk"
 
 # Get final CNV table
-if config['params']['single-cell']:
+_multiqc_target = (
+    [] if config['params'].get('bam-input', False) else ["cleaned/multiqc-report.html"]
+)
+
+if config['params'].get('single-cell', False):
     rule all:
         input:
             cnaMatrix = "cnaMatrix.txt",
-            # traitFile = "trait.txt",
-            # scorePng = "CNVScore.png",
-            # heatMap = "heatmap.pdf",
-            # treePdf = "tree.pdf",
         message:
             "Single-cell CNV calling completed!"
 else:
@@ -60,14 +61,16 @@ else:
             input:
                 expand("res/CNVpipe/{sample}.bed", sample = config['global']['sample-names']),
                 expand("res/report/{sample}", sample = config['global']['sample-names']),
-                "cleaned/multiqc-report.html",
+                _multiqc_target,
     else:
-        if config['settings']['recurrent']:
+        if config.get('settings', {}).get('recurrent', False):
             rule all:
                 input:
                     "res/report/recurrentCNVs",
                     expand("res/report/{sample}", sample = config['global']['sample-names']),
+                    _multiqc_target,
         else:
             rule all:
                 input:
                     expand("res/report/{sample}", sample = config['global']['sample-names']),
+                    _multiqc_target,

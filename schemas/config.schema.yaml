@@ -64,6 +64,9 @@ properties:
       species:
         type: string
         enum: [human, rice, others]
+      genome-build:
+        type: string
+        enum: [hg19, hg38]
       single-cell:
         type: boolean
       ploidy:
@@ -79,3 +82,10 @@ properties:
       recurrent-threshold:
         type: integer
         minimum: 2
+      gatk:
+        type: object
+        properties:
+          java-heap:
+            type: [string, integer]
+          java-heap-hc:
+            type: [string, integer]

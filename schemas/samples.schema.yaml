@@ -4,11 +4,12 @@ type: object
 properties:
   sample:
     type: string
+    minLength: 1
     description: "Sample name; prefix with 'control-' for control samples"
   fq1:
-    type: string
-    description: "Path to forward/only FASTQ file"
+    type: ["string", "null"]
+    description: "Path to forward/only FASTQ file (required when bam-input is False)"
   fq2:
-    type: string
-    description: "Path to reverse FASTQ file (empty for single-end)"
-required: [sample, fq1]
+    type: ["string", "null"]
+    description: "Path to reverse FASTQ file (empty for single-end or bam-input)"
+required: [sample]

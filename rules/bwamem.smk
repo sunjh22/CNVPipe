@@ -16,7 +16,7 @@ rule map_reads:
         idx = multiext(config['data']['genome'], ".amb", ".ann", ".bwt", ".pac", ".sa", ".fai"),
         ref = config['data']['genome'],
     output:
-        ("mapped/{sample}.raw.bam" if config['settings']['keep-intermediate']['bwamem']
+        ("mapped/{sample}.raw.bam" if config.get('settings', {}).get('keep-intermediate', {}).get('bwamem', False)
             else temp("mapped/{sample}.raw.bam"))
     params:
         read_group = get_bwa_mem_rg,
@@ -36,7 +36,7 @@ rule map_reads:
 # 2. Recalibrate base quality, prepare for SNP calling, theoretically this step would not affect
 # CNV calling. Only bam files produced in this step will be kept, others will be deleted.
 # Set different output depends on whether to do BQSR
-if config['settings']['bqsr']:
+if config.get('settings', {}).get('bqsr', False):
     rule gatk_markDuplicates:
         input:
             rules.map_reads.output,
@@ -57,22 +57,25 @@ if config['settings']['bqsr']:
 
     rule gatk_BaseRecalibrator:
         input:
-            rules.gatk_markDuplicates.output.bam,
+            bam = rules.gatk_markDuplicates.output.bam,
+            fai = config['data']['genome'] + ".fai",
+            ref_dict = genome_dict(),
         output:
             "mapped/{sample}.recal.table",
         params:
             ref = config['data']['genome'],
-            dbsnp = config['data']['gatk-dbsnp'],
-            hg38 = config['data']['gatk-hg38'],
-            mills = config['data']['gatk-mills'],
+            java_heap = config.get('params', {}).get('gatk', {}).get('java-heap', '4'),
+            dbsnp = config['data'].get('gatk-dbsnp', ''),
+            hg38 = config['data'].get('gatk-hg38', ''),
+            mills = config['data'].get('gatk-mills', ''),
         threads: 2
         log:
             "logs/gatk/{sample}.baseRecali.log"
         conda:
             "../envs/pre-processing.yaml"
         shell:
-            "gatk --java-options \"-Xms4G -Xmx4G -XX:ParallelGCThreads=2\" BaseRecalibrator "
-            "-R {params.ref} -I {input} "
+            "gatk --java-options \"-Xms{params.java_heap}G -Xmx{params.java_heap}G -XX:ParallelGCThreads={threads}\" "
+            "BaseRecalibrator -R {params.ref} -I {input.bam} "
             "-O {output} --known-sites {params.dbsnp} --known-sites {params.hg38} "
             "--known-sites {params.mills} >{log} 2>&1"
 
@@ -80,17 +83,21 @@ if config['settings']['bqsr']:
         input:
             bam = rules.gatk_markDuplicates.output.bam,
             recal = rules.gatk_BaseRecalibrator.output,
+            fai = config['data']['genome'] + ".fai",
+            ref_dict = genome_dict(),
         output:
             "mapped/{sample}.bam",
         params:
             ref = config['data']['genome'],
+            java_heap = config.get('params', {}).get('gatk', {}).get('java-heap', '4'),
         threads: 2
         log:
             "logs/gatk/{sample}.bqsr.log"
         conda:
             "../envs/pre-processing.yaml"
         shell:
-            "gatk --java-options \"-Xms2G -Xmx2G -XX:ParallelGCThreads=2\" ApplyBQSR -R {params.ref} "
+            "gatk --java-options \"-Xms{params.java_heap}G -Xmx{params.java_heap}G -XX:ParallelGCThreads={threads}\" "
+            "ApplyBQSR -R {params.ref} "
             "-I {input.bam} -bqsr {input.recal} -O {output} >{log} 2>&1"
 else:
     rule gatk_markDuplicates:
@@ -110,19 +117,6 @@ else:
             "gatk MarkDuplicates --java-options \"-Xms{params.java_heap}G -Xmx{params.java_heap}G "
             "-XX:ParallelGCThreads={threads}\" "
             "-I {input} -O {output.bam} -M {output.metric} >{log} 2>&1"
-
-# Index bam files
-rule samtools_index:
-    input:
-        "mapped/{sample}.bam",
-    output:
-        "mapped/{sample}.bam.bai",
-    log:
-        "logs/samtools/{sample}.index.log",
-    conda:
-        "../envs/pre-processing.yaml"
-    shell:
-        "samtools index {input} > {log} 2>&1"
 
 localrules: all_bwamem
 

@@ -14,7 +14,7 @@ rule samtools_faidx:
         "samtools faidx {input}"
 
 # Build bwa index for reference genome
-if not config['params']['bwamem']['index']:
+if not config['params'].get('bam-input', False) and not config['params'].get('bwamem', {}).get('index', True):
     rule bwa_index:
         input:
             config["data"]["genome"]
@@ -40,10 +40,27 @@ rule sequence_dictionary:
     shell:
         "gatk CreateSequenceDictionary -R {input} -O {output} > {log} 2>&1"
 
+# Index bam files (available in both fastq and bam-input modes)
+rule samtools_index:
+    input:
+        "mapped/{sample}.bam",
+    output:
+        "mapped/{sample}.bam.bai",
+    log:
+        "logs/samtools/{sample}.index.log",
+    conda:
+        "../envs/pre-processing.yaml"
+    shell:
+        "samtools index {input} > {log} 2>&1"
+
 localrules: all_prep
 
 rule all_prep:
     input:
         ref = config["data"]["genome"],
-        ref_idx = multiext(config['data']['genome'], ".amb", ".ann", ".bwt", ".pac", ".sa", ".fai"),
+        ref_idx = (
+            config["data"]["genome"] + ".fai"
+            if config['params'].get('bam-input', False)
+            else multiext(config['data']['genome'], ".amb", ".ann", ".bwt", ".pac", ".sa", ".fai")
+        ),
         ref_dict = genome_dict(),

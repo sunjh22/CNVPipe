@@ -3,13 +3,13 @@
 # =================================================================================================
 
 import pandas as pd
-import os, sys, pwd
+import os, sys, pwd, re
 import socket, platform
 import subprocess
 from datetime import datetime
 
 # Minimum Snakemake version for CNVPipe to run
-snakemake.utils.min_version("5.7") 
+snakemake.utils.min_version("5.7")
 
 # CNVPipe Version
 cnvpipe_version = "0.0.1"
@@ -26,17 +26,38 @@ else:
 # Load sample table into a module-level variable (NOT stored in config to avoid
 # JSON serialization issues with Snakemake >= 9.x when logging the config dict).
 _samples_df = pd.read_csv(config["data"]["samples"], sep='\t', dtype=str).set_index(["sample"], drop=False)
+snakemake.utils.validate(_samples_df, schema="../schemas/samples.schema.yaml")
+
+# Reject duplicate sample names early (duplicate index breaks per-sample lookup & BAM paths).
+if _samples_df["sample"].duplicated().any():
+    dup_samples = sorted(_samples_df.loc[_samples_df["sample"].duplicated(), "sample"].unique())
+    raise ValueError(
+        "Duplicate sample names found in " + config["data"]["samples"] + ": "
+        + ", ".join(dup_samples) + ". Each sample must have a unique name."
+    )
 
 # The name of control samples in sample tsv should start with 'control' keyword.
 config["global"]["sample-names"] = list()
 config["global"]["control-sample-names"] = list()
 for s in _samples_df['sample']:
-    if s not in config["global"]["sample-names"] and not s.startswith('control'):
-        config["global"]["sample-names"].append(s)
-    else:
+    if s.startswith('control'):
         config["global"]["control-sample-names"].append(s)
+    else:
+        config["global"]["sample-names"].append(s)
+
+if not config["global"]["sample-names"]:
+    raise ValueError(
+        "No experiment (non-control) samples found in " + config["data"]["samples"] + ". "
+        "At least one sample not prefixed with 'control' is required."
+    )
 
 config["global"]["all-sample-names"] = config["global"]["sample-names"] + config["global"]["control-sample-names"]
+
+# Constrain the {sample} wildcard globally to actual sample names so Snakemake never
+# confuses paired-end suffixes (_1/_2) with single-end rules or 'recurrent'/'recurrentCNVs'
+# outputs with per-sample rules.
+wildcard_constraints:
+    sample = "|".join(re.escape(s) for s in config["global"]["all-sample-names"]),
 
 def valid_filename(fn):
     # Only accept alnum, underscore, dash, and dot.
@@ -47,28 +68,53 @@ def valid_filepath(fn):
     clean = fn.replace('_', '').replace('-', '').replace('.', '').replace('/', '').replace('\\', '')
     return clean.isalnum() and clean.isascii()
 
-# Check whether filename and filepath are valid when input is fastq
-if not config['params']['bam-input']:
+# Always validate sample names (in both FASTQ and BAM input modes)
+for index, row in _samples_df.iterrows():
+    if not valid_filename(row['sample']):
+        raise Exception("Invalid sample name: " + str(row["sample"]) +
+            " - we only allow alpha-numerical, dots, dashes, and underscores.")
+
+# Check whether fastq files exist and have valid paths when input is fastq
+if not config['params'].get('bam-input', False):
+    if 'fq1' not in _samples_df.columns:
+        raise ValueError("Column 'fq1' is required in " + config["data"]["samples"] + " when bam-input is False.")
     problematic_filenames = 0
     for index, row in _samples_df.iterrows():
-        if not valid_filename(row['sample']):
-            raise Exception("Invalid sample name: "+ str(row["sample"]) + 
-            "we only allow alpha-numerical, dots, dashes, and underscores.")
-        if not os.path.isfile(row['fq1']) or (not pd.isnull(row['fq2']) and not os.path.isfile(row['fq2'])):
+        fq1 = row['fq1']
+        fq2 = row['fq2'] if 'fq2' in _samples_df.columns else float('nan')
+        if pd.isnull(fq1) or not os.path.isfile(fq1) or (not pd.isnull(fq2) and not os.path.isfile(fq2)):
             raise Exception("Input fastq files listed in the input files table " + config["data"]["samples"] +
-                " not found: " + str(row["fq1"]) + "; " + str(row["fq2"]))
-        if not valid_filepath(row['fq1']) or (not pd.isnull(row['fq2']) and not valid_filepath(row['fq2'])):
+                " not found: " + str(fq1) + "; " + str(fq2))
+        if not valid_filepath(fq1) or (not pd.isnull(fq2) and not valid_filepath(fq2)):
             problematic_filenames += 1
 
     # Warning about input names.
     if problematic_filenames > 0:
         logger.warning(
-            "In " + str(problematic_filenames) + " of the " + str(len(config["global"]["sample-names"])) +
+            "In " + str(problematic_filenames) + " of the " + str(len(config["global"]["all-sample-names"])) +
             " input fastq files listed in the input files table " + config["data"]["samples"] +
             " contain problematic characters. We generally advise to only use alpha-numeric" +
             " characters, dots, dashes, and underscores. "
         )
     del problematic_filenames
+
+# Validate conditionally required resource paths early
+_settings = config.get("settings", {})
+if config['params'].get('single-cell', False):
+    if not config['data'].get('bin-boundary'):
+        raise ValueError("Config key 'data.bin-boundary' is required when params.single-cell is True.")
+else:
+    if config['params']['species'] == 'human' and not config['data'].get('delly-map'):
+        raise ValueError("Config key 'data.delly-map' is required for human bulk CNV calling.")
+    if _settings.get('gatk-snp', False) and config['params']['binSize'] < 4000:
+        for _k in ('gatk-dbsnp', 'gatk-hapmap', 'gatk-omni', 'gatk-1000g'):
+            if not config['data'].get(_k):
+                raise ValueError(f"Config key 'data.{_k}' is required when settings.gatk-snp is True and binSize < 4000.")
+if not config['params'].get('bam-input', False) and _settings.get('bqsr', False):
+    for _k in ('gatk-dbsnp', 'gatk-mills', 'gatk-hg38'):
+        if not config['data'].get(_k):
+            raise ValueError(f"Config key 'data.{_k}' is required when settings.bqsr is True.")
+del _settings
 
 # Clean up the file name for the reference genome.
 if config["data"]["genome"].endswith(".gz"):
@@ -153,15 +199,6 @@ logger.info("")
 logger.info("=====================================================================================")
 logger.info("")
 
-# Install a package that will be used later
-try:
-    import kmeans1d
-except ImportError:
-    raise ImportError(
-        "The 'kmeans1d' package is required for CNV prioritization. "
-        "Please install it via: pip install kmeans1d"
-    )
-    
 # No need to have these output vars available in the rest of the snakefiles
 del username
 del hostname

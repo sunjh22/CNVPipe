@@ -4,25 +4,18 @@
 
 def get_fastq(wildcards):
     """Get fastq files of given sample."""
-    # Accept both 'sample' and 'sample_1' wildcard formats (Snakemake 9.x
-    # may derive sample from paired-end filenames).
     sample = wildcards.sample
-    try:
-        fastqs = _samples_df.loc[(sample), ["fq1", "fq2"]].dropna()
-    except KeyError:
-        # Try stripping _1 or _2 suffix (Snakemake ambiguity with PE pattern)
-        if sample.endswith('_1') or sample.endswith('_2'):
-            sample = '_'.join(sample.split('_')[:-1])
-            fastqs = _samples_df.loc[(sample), ["fq1", "fq2"]].dropna()
-        else:
-            raise
+    cols = [c for c in ("fq1", "fq2") if c in _samples_df.columns]
+    fastqs = _samples_df.loc[(sample), cols].dropna()
     if len(fastqs) == 2:
         return {"r1": fastqs.fq1, "r2": fastqs.fq2}
     else:
         return {"r1": fastqs.fq1}
 
-def is_single_end( sample, **kargs ):
+def is_single_end(sample, **kargs):
     """Return True if sample-unit is single end."""
+    if "fq2" not in _samples_df.columns:
+        return True
     return pd.isnull(_samples_df.loc[(sample), "fq2"])
 
 def unpack_fastq_files(wildcards):
@@ -38,15 +31,15 @@ rule clean_reads_se:
     output:
         trimmed = (
             "cleaned/{sample}.fq.gz"
-            if config['settings']['keep-intermediate']['fastp']
+            if config.get('settings', {}).get('keep-intermediate', {}).get('fastp', False)
             else temp("cleaned/{sample}.fq.gz")
         ),
         html = "cleaned/{sample}-se-fastp.html",
         json = "cleaned/{sample}-se-fastp.json",
     log:
-        "logs/fastp/{sample}.log"
+        "logs/fastp/{sample}-se.log"
     benchmark:
-        "benchmarks/fastp/{sample}.bench"
+        "benchmarks/fastp/{sample}-se.bench"
     threads:
         config["params"]["fastp"]["threads"]
     conda:
@@ -61,15 +54,15 @@ rule clean_reads_pe:
     output:
         trimmed = (
             ["cleaned/{sample}_1.fq.gz", "cleaned/{sample}_2.fq.gz"]
-            if config['settings']['keep-intermediate']['fastp']
+            if config.get('settings', {}).get('keep-intermediate', {}).get('fastp', False)
             else temp(["cleaned/{sample}_1.fq.gz", "cleaned/{sample}_2.fq.gz"])
         ),
         html = "cleaned/{sample}-pe-fastp.html",
         json = "cleaned/{sample}-pe-fastp.json",
     log:
-        "logs/fastp/{sample}.log"
+        "logs/fastp/{sample}-pe.log"
     benchmark:
-        "benchmarks/fastp/{sample}.bench"
+        "benchmarks/fastp/{sample}-pe.bench"
     threads:
         config["params"]["fastp"]["threads"]
     conda:
@@ -82,11 +75,10 @@ rule clean_reads_pe:
 # Get quality report for cleaned reads by multiqc
 rule multiqc_report:
     input:
-        json = (
-            expand("cleaned/{sample}-se-fastp.json", sample=config["global"]["sample-names"]) 
-            if is_single_end(config["global"]["all-sample-names"][0])
-            else expand("cleaned/{sample}-pe-fastp.json", sample = config["global"]["sample-names"])
-            ),
+        json = [
+            f"cleaned/{s}-se-fastp.json" if is_single_end(s) else f"cleaned/{s}-pe-fastp.json"
+            for s in config["global"]["all-sample-names"]
+        ],
     output:
         report("cleaned/multiqc-report.html", caption="../report/qcReport.rst", category="QC"),
     conda:
@@ -98,11 +90,15 @@ localrules: all_fastp
 
 rule all_fastp:
     input:
-        cleaned_reads = (
-            expand("cleaned/{sample}.fq.gz", sample=config["global"]["all-sample-names"])
-            if is_single_end(config["global"]["all-sample-names"][0])
-            else expand("cleaned/{sample}_{pair}.fq.gz", pair=[1, 2], 
-                sample=config["global"]["all-sample-names"])),
+        cleaned_reads = [
+            f
+            for s in config["global"]["all-sample-names"]
+            for f in (
+                [f"cleaned/{s}.fq.gz"]
+                if is_single_end(s)
+                else [f"cleaned/{s}_1.fq.gz", f"cleaned/{s}_2.fq.gz"]
+            )
+        ],
         report = "cleaned/multiqc-report.html",
 
 # Get cleaned reads no matter single-end or paired-end
