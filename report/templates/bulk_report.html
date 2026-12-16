@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CNVPipe Bulk WGS Report — {{ run_info.species | capitalize }} ({{ run_info.genome_build }})</title>
+<style>
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --sidebar: #0f172a;
+  --sidebar-hover: #1e293b;
+  --sidebar-active: #2563eb;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --del: #2563eb;
+  --del-bg: #eff6ff;
+  --dup: #dc2626;
+  --dup-bg: #fef2f2;
+  --patho: #b91c1c;
+  --patho-bg: #fee2e2;
+  --lpatho: #c2410c;
+  --lpatho-bg: #ffedd5;
+  --vus: #b45309;
+  --vus-bg: #fef3c7;
+  --lbenign: #0f766e;
+  --lbenign-bg: #ccfbf1;
+  --benign: #475569;
+  --benign-bg: #f1f5f9;
+  --radius: 10px;
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  display: flex;
+  min-height: 100vh;
+}
+/* Sidebar */
+.sidebar {
+  width: 248px;
+  background: var(--sidebar);
+  color: #e2e8f0;
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 40;
+  overflow-y: auto;
+}
+.brand {
+  padding: 20px 18px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.brand h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #ffffff;
+}
+.brand .sub {
+  font-size: 11.5px;
+  color: #94a3b8;
+  margin-top: 3px;
+}
+.nav {
+  padding: 12px 10px;
+  flex: 1;
+}
+.nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  padding: 10px 12px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 0.15s, color 0.15s;
+}
+.nav-btn:hover { background: var(--sidebar-hover); color: #ffffff; }
+.nav-btn.active { background: var(--sidebar-active); color: #ffffff; font-weight: 600; }
+.nav-pill {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.12);
+  color: #e2e8f0;
+}
+.nav-btn.active .nav-pill { background: rgba(255,255,255,0.24); color: #fff; }
+.sidebar-meta {
+  padding: 14px 16px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+.sidebar-meta div { margin-bottom: 3px; }
+.sidebar-meta strong { color: #e2e8f0; font-weight: 600; }
+
+/* Main content */
+.main {
+  margin-left: 248px;
+  flex: 1;
+  padding: 24px 28px 48px;
+  max-width: 1560px;
+  width: calc(100% - 248px);
+}
+.section { display: none; }
+.section.active { display: block; }
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.page-header h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.page-header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.meta-tag {
+  background: #e2e8f0;
+  color: #334155;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* KPI Grid */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+.kpi-label {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi-value {
+  font-size: 26px;
+  font-weight: 800;
+  margin: 4px 0 2px;
+  color: var(--ink);
+}
+.kpi-sub { font-size: 12px; color: var(--muted); }
+.kpi-card.accent-del { border-top: 3px solid var(--del); }
+.kpi-card.accent-dup { border-top: 3px solid var(--dup); }
+.kpi-card.accent-patho { border-top: 3px solid var(--patho); }
+.kpi-card.accent-teal { border-top: 3px solid #0f766e; }
+
+/* Cards */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow);
+}
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.card h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.card-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 2px 0 0;
+}
+
+/* Figures */
+.fig-wrap {
+  text-align: center;
+  background: #ffffff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.fig-wrap img {
+  max-width: 100%;
+  height: auto;
+  cursor: zoom-in;
+  border-radius: 6px;
+  transition: opacity 0.15s;
+}
+.fig-wrap img:hover { opacity: 0.94; }
+
+/* Badges & Chips */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-del { background: var(--del-bg); color: var(--del); }
+.badge-dup { background: var(--dup-bg); color: var(--dup); }
+.badge-patho { background: var(--patho-bg); color: var(--patho); }
+.badge-lpatho { background: var(--lpatho-bg); color: var(--lpatho); }
+.badge-vus { background: var(--vus-bg); color: var(--vus); }
+.badge-lbenign { background: var(--lbenign-bg); color: var(--lbenign); }
+.badge-benign { background: var(--benign-bg); color: var(--benign); }
+.gene-chip {
+  display: inline-block;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  margin: 2px 4px 2px 0;
+  cursor: pointer;
+}
+.gene-chip:hover { background: #fee2e2; }
+.stars { color: #d97706; letter-spacing: 0.5px; font-weight: 700; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12.5px; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+th, td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+th {
+  background: #f8fafc;
+  font-weight: 600;
+  font-size: 12px;
+  color: #475569;
+  position: sticky;
+  top: 0;
+  white-space: nowrap;
+}
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { background: #eff6ff; color: var(--del); }
+tbody tr:hover { background: #f8fafc; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Controls / Filters */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.ctrl-group { display: flex; flex-direction: column; gap: 3px; }
+.ctrl-group label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+.ctrl-group select, .ctrl-group input {
+  padding: 6px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  background: #fff;
+  color: var(--ink);
+  min-width: 118px;
+}
+.ctrl-group input[type="text"] { min-width: 190px; }
+.btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+.btn-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.btn-primary:hover { background: #1d4ed8; }
+.btn-sm { padding: 3px 8px; font-size: 11.5px; }
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* Regional Evidence Grid */
+.regional-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+  gap: 16px;
+}
+.reg-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+.reg-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.reg-title { font-weight: 700; font-size: 13.5px; }
+.reg-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.score-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 11.5px;
+}
+.score-chip {
+  background: #f1f5f9;
+  color: #334155;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: ui-monospace, monospace;
+}
+
+/* Lightbox modal */
+.lightbox {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.86);
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.lightbox.open { display: flex; }
+.lightbox-inner {
+  max-width: 95vw;
+  max-height: 92vh;
+  background: #fff;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.lightbox-inner img { max-width: 90vw; max-height: 82vh; object-fit: contain; }
+.lightbox-cap { font-size: 13px; color: #334155; font-weight: 600; }
+
+.empty-state {
+  padding: 32px;
+  text-align: center;
+  color: var(--muted);
+  font-style: italic;
+}
+
+@media (max-width: 920px) {
+  .sidebar { position: static; width: 100%; height: auto; }
+  body { flex-direction: column; }
+  .main { margin-left: 0; width: 100%; padding: 16px; }
+  .regional-grid { grid-template-columns: 1fr; }
+}
+@media print {
+  .sidebar, .controls, .pager, .btn { display: none !important; }
+  .main { margin-left: 0; width: 100%; max-width: none; }
+  .section { display: block !important; page-break-after: always; }
+}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <h1>CNVPipe</h1>
+    <div class="sub">Ensemble Bulk WGS CNV Report</div>
+  </div>
+  <nav class="nav">
+    <button class="nav-btn active" data-tab="overview">
+      <span>1. Executive Summary</span>
+      <span class="nav-pill">{{ kpi.total_samples }}</span>
+    </button>
+    <button class="nav-btn" data-tab="qc">
+      <span>2. QC &amp; Concordance</span>
+      <span class="nav-pill">{{ run_info.active_callers | length }} tools</span>
+    </button>
+    <button class="nav-btn" data-tab="landscape">
+      <span>3. Genome Landscape</span>
+      <span class="nav-pill">{{ chrom_sizes | length }} chr</span>
+    </button>
+    <button class="nav-btn" data-tab="explorer">
+      <span>4. CNV Explorer</span>
+      <span class="nav-pill">{{ kpi.total_cnvs }}</span>
+    </button>
+    <button class="nav-btn" data-tab="regional">
+      <span>5. Regional Evidence</span>
+      <span class="nav-pill">{{ total_regional_plots }}</span>
+    </button>
+    {% if recurrent_cnvs or run_info.recurrent_enabled %}
+    <button class="nav-btn" data-tab="recurrent">
+      <span>6. Recurrent CNVs</span>
+      <span class="nav-pill">{{ kpi.recurrent_count }}</span>
+    </button>
+    {% endif %}
+  </nav>
+  <div class="sidebar-meta">
+    <div><strong>Species:</strong> {{ run_info.species }} ({{ run_info.genome_build }})</div>
+    <div><strong>Bin size:</strong> {{ "{:,}".format(run_info.bin_size) }} bp ({{ run_info.depth_tier }})</div>
+    <div><strong>SNP caller:</strong> {{ run_info.snp_caller }}</div>
+    <div><strong>Controls:</strong> {{ run_info.controls | join(", ") if run_info.controls else "None (flat ref)" }}</div>
+    <div><strong>Generated:</strong> {{ run_info.generated_at }}</div>
+    <div><strong>CNVPipe:</strong> v{{ run_info.version }}</div>
+  </div>
+</aside>
+
+<main class="main">
+
+  <!-- ===================== TAB 1: OVERVIEW ===================== -->
+  <section id="tab-overview" class="section active">
+    <div class="page-header">
+      <div>
+        <h2>Executive Cohort Overview</h2>
+        <p>Ensemble CNV calling summary across {{ kpi.total_samples }} sample(s) using {{ run_info.active_callers | join(", ") }}.</p>
+      </div>
+      <div class="tag-row">
+        <span class="meta-tag">{{ run_info.species | upper }} / {{ run_info.genome_build }}</span>
+        <span class="meta-tag">Resolution: {{ "{:,}".format(run_info.bin_size) }} bp</span>
+        <span class="meta-tag">Input: {{ "BAM" if run_info.bam_input else "FASTQ" }}</span>
+        {% if run_info.has_phenotype %}
+        <span class="meta-tag">Phenotype: {{ run_info.phenotype_cols | join(", ") }}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Cohort Samples</div>
+        <div class="kpi-value">{{ kpi.total_samples }}</div>
+        <div class="kpi-sub">+ {{ kpi.total_controls }} control sample(s)</div>
+      </div>
+      <div class="kpi-card accent-teal">
+        <div class="kpi-label">Final High-Conf CNVs</div>
+        <div class="kpi-value">{{ "{:,}".format(kpi.total_cnvs) }}</div>
+        <div class="kpi-sub">Median {{ kpi.median_cnvs_per_sample }} / sample &middot; {{ kpi.median_size_kb }} kb</div>
+      </div>
+      <div class="kpi-card accent-del">
+        <div class="kpi-label">Deletions (DEL)</div>
+        <div class="kpi-value" style="color: var(--del);">{{ "{:,}".format(kpi.total_del) }}</div>
+        <div class="kpi-sub">{{ "%.1f" | format(100 * kpi.total_del / kpi.total_cnvs) if kpi.total_cnvs else "0.0" }}% of calls</div>
+      </div>
+      <div class="kpi-card accent-dup">
+        <div class="kpi-label">Duplications (DUP)</div>
+        <div class="kpi-value" style="color: var(--dup);">{{ "{:,}".format(kpi.total_dup) }}</div>
+        <div class="kpi-sub">{{ "%.1f" | format(100 * kpi.total_dup / kpi.total_cnvs) if kpi.total_cnvs else "0.0" }}% of calls</div>
+      </div>
+      {% if run_info.is_human %}
+      <div class="kpi-card accent-patho">
+        <div class="kpi-label">Pathogenic / Likely Path.</div>
+        <div class="kpi-value" style="color: var(--patho);">{{ kpi.pathogenic_count + kpi.likely_pathogenic_count }}</div>
+        <div class="kpi-sub">{{ kpi.pathogenic_count }} Pathogenic &middot; {{ kpi.likely_pathogenic_count }} Likely Path.</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Dosage-Sensitive Genes</div>
+        <div class="kpi-value">{{ kpi.unique_dosage_genes }}</div>
+        <div class="kpi-sub">Unique ClinGen / HI-TS hits</div>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if run_info.is_human and kpi.top_dosage_genes %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Most Frequently Affected Dosage-Sensitive Genes</h3>
+          <p class="card-desc">Click any gene to filter the interactive CNV Explorer immediately.</p>
+        </div>
+      </div>
+      <div>
+        {% for g in kpi.top_dosage_genes %}
+        <span class="gene-chip" onclick="jumpToGene('{{ g.gene }}')">{{ g.gene }} ({{ g.count }})</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Per-Sample CNV &amp; Quality Summary</h3>
+          <p class="card-desc">Click a sample's action buttons to inspect its karyogram, filtered CNV table, or regional read-depth/BAF plots.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Sample</th>
+              {% for pcol in run_info.phenotype_cols %}
+              <th>{{ pcol }}</th>
+              {% endfor %}
+              {% if read_qc %}
+              <th class="num">Clean Reads (M)</th>
+              <th class="num">Q30 (%)</th>
+              {% endif %}
+              <th class="num">Final CNVs</th>
+              <th class="num">DEL</th>
+              <th class="num">DUP</th>
+              <th class="num">Median Size (kb)</th>
+              <th class="num">Altered (Mb)</th>
+              {% if run_info.is_human %}
+              <th class="num">Path / LP</th>
+              <th class="num">4-5* Priority</th>
+              <th>Top Dosage Genes</th>
+              {% endif %}
+              <th>Inspect</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in samples %}
+            <tr>
+              <td class="mono"><strong>{{ s.sample }}</strong></td>
+              {% for pcol in run_info.phenotype_cols %}
+              <td>{{ s[pcol] if s[pcol] else "-" }}</td>
+              {% endfor %}
+              {% if read_qc %}
+              <td class="num">{{ "%.1f" | format(s.clean_reads_m) if s.clean_reads_m is not none else "-" }}</td>
+              <td class="num">{{ "%.1f%%" | format(s.q30_rate_pct) if s.q30_rate_pct is not none else "-" }}</td>
+              {% endif %}
+              <td class="num"><strong>{{ "{:,}".format(s.total_cnvs) }}</strong></td>
+              <td class="num" style="color: var(--del);">{{ "{:,}".format(s.del_count) }}</td>
+              <td class="num" style="color: var(--dup);">{{ "{:,}".format(s.dup_count) }}</td>
+              <td class="num">{{ s.median_size_kb }}</td>
+              <td class="num">{{ s.total_mb_altered }}</td>
+              {% if run_info.is_human %}
+              <td class="num">
+                {% if s.pathogenic + s.likely_pathogenic > 0 %}
+                <span class="badge badge-patho">{{ s.pathogenic + s.likely_pathogenic }}</span>
+                {% else %}0{% endif %}
+              </td>
+              <td class="num">{{ s.high_priority }}</td>
+              <td class="mono" style="max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ s.top_dosage_genes }}">{{ s.top_dosage_genes if s.top_dosage_genes else "-" }}</td>
+              {% endif %}
+              <td style="white-space:nowrap;">
+                <button class="btn btn-sm" onclick="jumpToSampleExplorer('{{ s.sample }}')">CNVs</button>
+                <button class="btn btn-sm" onclick="jumpToSampleRegional('{{ s.sample }}')">Plots</button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if phenotype_summary %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Cohort Stratification by {{ phenotype_summary[0].group_col }}</h3>
+          <p class="card-desc">CNV burden and genomic span stratified by optional phenotype metadata.</p>
+        </div>
+      </div>
+      {% if summary_imgs.phenotype_burden %}
+      <div class="fig-wrap" style="margin-bottom: 14px;">
+        <img src="{{ summary_imgs.phenotype_burden }}" alt="Phenotype CNV burden" onclick="openLightbox(this.src, 'CNV Burden Stratified by {{ phenotype_summary[0].group_col }}')">
+      </div>
+      {% endif %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ phenotype_summary[0].group_col }}</th>
+              <th class="num">Samples</th>
+              <th class="num">Median CNVs</th>
+              <th class="num">Mean CNVs</th>
+              <th class="num">Total DEL</th>
+              <th class="num">Total DUP</th>
+              <th class="num">Median Altered (Mb)</th>
+              {% if run_info.is_human %}<th class="num">Total Path / LP</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in phenotype_summary %}
+            <tr>
+              <td><strong>{{ p.group }}</strong></td>
+              <td class="num">{{ p.n_samples }}</td>
+              <td class="num">{{ p.median_cnvs }}</td>
+              <td class="num">{{ p.mean_cnvs }}</td>
+              <td class="num" style="color: var(--del);">{{ p.total_del }}</td>
+              <td class="num" style="color: var(--dup);">{{ p.total_dup }}</td>
+              <td class="num">{{ p.median_mb_altered }}</td>
+              {% if run_info.is_human %}<td class="num">{{ p.total_pathogenic_lp }}</td>{% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ===================== TAB 2: QC & CONCORDANCE ===================== -->
+  <section id="tab-qc" class="section">
+    <div class="page-header">
+      <div>
+        <h2>QC, Filtering Funnel &amp; Ensemble Caller Concordance</h2>
+        <p>Read quality, multi-stage filtering attrition, and cross-caller consensus breakdown.</p>
+      </div>
+      {% if run_info.has_multiqc %}
+      <div>
+        <a class="btn" href="../../cleaned/multiqc-report.html" target="_blank">Open Full MultiQC Report &nearr;</a>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if summary_imgs.read_qc %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Sequencing Read QC (fastp)</h3>
+          <p class="card-desc">Post-trimming read counts, Q20/Q30 base quality, GC content, and duplication rate across cases and controls.</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.read_qc }}" alt="Read QC" onclick="openLightbox(this.src, 'Sequencing Read QC (fastp)')">
+      </div>
+    </div>
+    {% endif %}
+
+    {% if summary_imgs.filtering_funnel %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Filtering Attrition Funnel &amp; Per-Sample Burden</h3>
+          <p class="card-desc">Monotonic progression from raw merged candidate calls through Duphold, CNVfilteR, and multi-caller consensus filtering.</p>
+        </div>
+      </div>
+      <div class="fig-wrap" style="margin-bottom: 14px;">
+        <img src="{{ summary_imgs.filtering_funnel }}" alt="Filtering Funnel" onclick="openLightbox(this.src, 'CNV Filtering Funnel & Per-Sample Burden')">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Sample</th>
+              <th class="num">Smoove</th>
+              <th class="num">Delly</th>
+              <th class="num">CNVKit</th>
+              <th class="num">CNVpytor</th>
+              <th class="num">cn.MOPS</th>
+              <th class="num">Merged</th>
+              <th class="num">Duphold (DS&gt;0)</th>
+              {% if run_info.is_human %}<th class="num">+ CNVfilteR</th>{% endif %}
+              <th class="num">Final CNVPipe</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in filtering_funnel %}
+            <tr>
+              <td class="mono"><strong>{{ r.sample }}</strong></td>
+              <td class="num">{{ "{:,}".format(r.smoove) }}</td>
+              <td class="num">{{ "{:,}".format(r.delly) }}</td>
+              <td class="num">{{ "{:,}".format(r.cnvkit) }}</td>
+              <td class="num">{{ "{:,}".format(r.cnvpytor) }}</td>
+              <td class="num">{{ "{:,}".format(r.mops) }}</td>
+              <td class="num">{{ "{:,}".format(r.merged) }}</td>
+              <td class="num">{{ "{:,}".format(r.duphold_pass) }}</td>
+              {% if run_info.is_human %}<td class="num">{{ "{:,}".format(r.cnvfilter_pass) }}</td>{% endif %}
+              <td class="num"><strong>{{ "{:,}".format(r.final_cnvs) }}</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if summary_imgs.caller_concordance %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Ensemble Caller Concordance &amp; Size-Stratified Contribution</h3>
+          <p class="card-desc">Multi-caller intersections supporting final calls (left) and relative caller support across CNV length intervals (right).</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.caller_concordance }}" alt="Caller Concordance" onclick="openLightbox(this.src, 'Ensemble Caller Concordance')">
+      </div>
+    </div>
+    {% endif %}
+
+    {% if summary_imgs.cnv_distributions %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>CNV Size, Copy Number &amp; Classification Distributions</h3>
+          <p class="card-desc">Cohort-wide length spectrum (DEL vs DUP), integer copy-number states, and ACMG/tool-support breakdown.</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.cnv_distributions }}" alt="CNV Distributions" onclick="openLightbox(this.src, 'CNV Size, Copy Number & Classification Distributions')">
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ===================== TAB 3: GENOME LANDSCAPE ===================== -->
+  <section id="tab-landscape" class="section">
+    <div class="page-header">
+      <div>
+        <h2>Genome-Wide CNV Landscape</h2>
+        <p>Cohort-wide chromosomal pileup and per-sample chromosome karyograms scaled to the reference assembly.</p>
+      </div>
+    </div>
+
+    {% if summary_imgs.genome_landscape %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Cohort Genome-Wide CNV Map</h3>
+          <p class="card-desc">Duplications plotted upward (red) and deletions downward (blue), with callouts on top Pathogenic / Likely Pathogenic dosage-sensitive loci.</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.genome_landscape }}" alt="Genome Landscape" onclick="openLightbox(this.src, 'Genome-Wide Cohort CNV Landscape')">
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Per-Sample CNV Karyogram</h3>
+          <p class="card-desc">Select a sample to inspect all final CNVs across every chromosome.</p>
+        </div>
+        <div class="ctrl-group">
+          <select id="karyo-select" onchange="showKaryogram(this.value)">
+            {% for s in run_info.samples %}
+            <option value="{{ s }}">{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      {% if karyogram_imgs %}
+      <div class="fig-wrap">
+        <img id="karyo-img" src="{{ karyogram_imgs[run_info.samples[0]] if run_info.samples and run_info.samples[0] in karyogram_imgs else '' }}" alt="Sample Karyogram" onclick="openLightbox(this.src, 'Sample ' + document.getElementById('karyo-select').value + ' Karyogram')">
+      </div>
+      {% else %}
+      <div class="empty-state">No karyograms available.</div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- ===================== TAB 4: INTERACTIVE CNV EXPLORER ===================== -->
+  <section id="tab-explorer" class="section">
+    <div class="page-header">
+      <div>
+        <h2>Interactive Prioritized CNV Explorer</h2>
+        <p>Filter, sort, search by gene or coordinates, inspect regional depth+BAF plots, and export subsets to TSV/CSV.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn" onclick="exportTable('tsv')">Export Filtered TSV</button>
+        <button class="btn" onclick="exportTable('csv')">Export Filtered CSV</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <div class="ctrl-group">
+          <label>Sample</label>
+          <select id="flt-sample" onchange="applyFilters()">
+            <option value="">All ({{ run_info.samples | length }})</option>
+            {% for s in run_info.samples %}
+            <option value="{{ s }}">{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Chrom</label>
+          <select id="flt-chrom" onchange="applyFilters()">
+            <option value="">All</option>
+            {% for c in chrom_sizes %}
+            <option value="{{ c.chrom }}">{{ c.chrom }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Type</label>
+          <select id="flt-type" onchange="applyFilters()">
+            <option value="">All</option>
+            <option value="DEL">DEL</option>
+            <option value="DUP">DUP</option>
+          </select>
+        </div>
+        {% if run_info.is_human %}
+        <div class="ctrl-group">
+          <label>Pathogenicity</label>
+          <select id="flt-patho" onchange="applyFilters()">
+            <option value="">All</option>
+            <option value="Pathogenic">Pathogenic</option>
+            <option value="Likely pathogenic">Likely pathogenic</option>
+            <option value="Uncertain significance">Uncertain significance</option>
+            <option value="Likely benign">Likely benign</option>
+            <option value="Benign">Benign</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Priority</label>
+          <select id="flt-prio" onchange="applyFilters()">
+            <option value="">All</option>
+            <option value="*****">***** (5*)</option>
+            <option value="****">**** (4*)</option>
+            <option value="***">*** (3*)</option>
+            <option value="**">** (2*)</option>
+            <option value="*">* (1*)</option>
+          </select>
+        </div>
+        {% endif %}
+        {% if phenotype_summary %}
+        <div class="ctrl-group">
+          <label>{{ pheno_group_col }}</label>
+          <select id="flt-pheno" onchange="applyFilters()">
+            <option value="">All</option>
+            {% for p in phenotype_summary %}
+            <option value="{{ p.group }}">{{ p.group }} ({{ p.n_samples }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="ctrl-group">
+          <label>Min Tools</label>
+          <select id="flt-tools" onchange="applyFilters()">
+            <option value="0">Any</option>
+            <option value="2">2+</option>
+            <option value="3">3+</option>
+            <option value="4">4+</option>
+            <option value="5">5</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Search (Gene / Locus / Tool)</label>
+          <input type="text" id="flt-search" placeholder="e.g. MECP2, chrX, smoove..." oninput="applyFilters()">
+        </div>
+        <div class="ctrl-group">
+          <label>&nbsp;</label>
+          <button class="btn" onclick="resetFilters()">Reset</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="cnv-table">
+          <thead>
+            <tr>
+              <th class="sortable" onclick="sortBy('sample')">Sample</th>
+              <th class="sortable" onclick="sortBy('chrom')">Locus</th>
+              <th class="sortable num" onclick="sortBy('size_bp')">Size</th>
+              <th class="sortable" onclick="sortBy('cnv_type')">Type (CN)</th>
+              <th class="sortable num" onclick="sortBy('toolNum')">Tools</th>
+              <th class="sortable num" onclick="sortBy('DS')">DS</th>
+              <th class="sortable num" onclick="sortBy('AS')">AS</th>
+              {% if run_info.is_human %}
+              <th class="sortable" onclick="sortBy('pathogenicity')">Pathogenicity</th>
+              <th>Dosage Genes</th>
+              <th class="sortable num" onclick="sortBy('overall_score')">Score</th>
+              <th class="sortable" onclick="sortBy('priority')">Priority</th>
+              {% endif %}
+              <th>Evidence</th>
+            </tr>
+          </thead>
+          <tbody id="cnv-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <div id="cnv-count-info"></div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <label>Rows:</label>
+          <select id="page-size" onchange="changePageSize(this.value)" style="padding:4px 6px; border:1px solid #cbd5e1; border-radius:5px;">
+            <option value="50" selected>50</option>
+            <option value="100">100</option>
+            <option value="250">250</option>
+          </select>
+          <button class="btn btn-sm" onclick="prevPage()">&laquo; Prev</button>
+          <span id="page-num-info"></span>
+          <button class="btn btn-sm" onclick="nextPage()">Next &raquo;</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== TAB 5: REGIONAL EVIDENCE ===================== -->
+  <section id="tab-regional" class="section">
+    <div class="page-header">
+      <div>
+        <h2>Regional CNV Evidence Plots</h2>
+        <p>Top prioritized CNVs per sample rendered with Normalized Read Depth (case vs. control){% if run_info.is_human %}, SNP B-Allele Frequency (BAF), and Protein-Coding / ClinGen Dosage-Sensitive Gene tracks{% endif %}.</p>
+      </div>
+      <div class="ctrl-group">
+        <label>Filter Sample</label>
+        <select id="reg-sample-select" onchange="renderRegionalGallery(this.value)">
+          <option value="__ALL__">All Samples ({{ total_regional_plots }} plots)</option>
+          {% for s in run_info.samples %}
+          <option value="{{ s }}">{{ s }} ({{ regional_plots.get(s, []) | length }} plots)</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div id="regional-gallery" class="regional-grid"></div>
+  </section>
+
+  <!-- ===================== TAB 6: RECURRENT CNVS ===================== -->
+  {% if recurrent_cnvs or run_info.recurrent_enabled %}
+  <section id="tab-recurrent" class="section">
+    <div class="page-header">
+      <div>
+        <h2>Recurrent Cohort CNVs</h2>
+        <p>CNVs shared across multiple samples in the cohort ({{ kpi.recurrent_count }} recurrent loci).</p>
+      </div>
+    </div>
+
+    {% if summary_imgs.recurrent_heatmap %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Recurrent CNV &times; Sample Carrier Matrix</h3>
+          <p class="card-desc">Integer copy-number state across cohort samples for top recurrent loci.</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.recurrent_heatmap }}" alt="Recurrent Heatmap" onclick="openLightbox(this.src, 'Recurrent CNV Carrier Matrix')">
+      </div>
+    </div>
+    {% endif %}
+
+    {% if recurrent_cnvs %}
+    <div class="card">
+      <div class="card-header"><h3>Recurrent CNV Table</h3></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Locus</th>
+              <th class="num">Size</th>
+              <th>Type (CN)</th>
+              <th class="num">Carriers</th>
+              <th>Sample List</th>
+              <th class="num">Accum. Score</th>
+              {% if run_info.is_human %}
+              <th>Pathogenicity</th>
+              <th>Dosage Genes</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in recurrent_cnvs %}
+            <tr>
+              <td class="mono">{{ r.chrom }}:{{ "{:,}".format(r.start) }}-{{ "{:,}".format(r.end) }}</td>
+              <td class="num">{{ "%.1f kb" | format(r.size_bp / 1000.0) if r.size_bp < 1000000 else "%.2f Mb" | format(r.size_bp / 1000000.0) }}</td>
+              <td><span class="badge {{ 'badge-dup' if r.cnv_type == 'DUP' else 'badge-del' }}">{{ r.cnv_type }} (CN={{ r.cn }})</span></td>
+              <td class="num"><strong>{{ r.sampleNum }}</strong></td>
+              <td class="mono" style="max-width:240px; word-break:break-word;">{{ r.samples }}</td>
+              <td class="num">{{ r.accumScore }}</td>
+              {% if run_info.is_human %}
+              <td>{{ r.pathogenicity }}</td>
+              <td class="mono">{{ r.dosageGene if r.dosageGene else "-" }}</td>
+              {% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="card"><div class="empty-state">No recurrent CNVs met the configured sample-count threshold.</div></div>
+    {% endif %}
+
+    {% if recurrent_regional %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Recurrent Multi-Sample Depth Overlays</h3>
+          <p class="card-desc">Normalized read depth across carrier samples and control for top recurrent CNVs.</p>
+        </div>
+      </div>
+      <div class="regional-grid">
+        {% for rr in recurrent_regional %}
+        <div class="reg-card">
+          <div class="reg-card-top">
+            <div>
+              <div class="reg-title mono">{{ rr.chrom }}:{{ "{:,}".format(rr.start) }}-{{ "{:,}".format(rr.end) }}</div>
+              <div class="reg-meta">Carriers ({{ rr.sampleNum }}): {{ rr.samples }}</div>
+            </div>
+            <span class="badge {{ 'badge-dup' if rr.cnv_type == 'DUP' else 'badge-del' }}">{{ rr.cnv_type }} (CN={{ rr.cn }})</span>
+          </div>
+          <div class="fig-wrap">
+            <img src="{{ rr.img_src }}" alt="Recurrent CNV" onclick="openLightbox(this.src, '{{ rr.chrom }}:{{ rr.start }}-{{ rr.end }} ({{ rr.sampleNum }} carriers)')">
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+</main>
+
+<!-- Lightbox -->
+<div id="lightbox" class="lightbox" onclick="closeLightbox(event)">
+  <div class="lightbox-inner" onclick="event.stopPropagation()">
+    <img id="lb-img" src="" alt="Enlarged figure">
+    <div style="display:flex; width:100%; justify-content:space-between; align-items:center;">
+      <span id="lb-cap" class="lightbox-cap"></span>
+      <button class="btn btn-sm" onclick="document.getElementById('lightbox').classList.remove('open')">Close (Esc)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const IS_HUMAN = {{ "true" if run_info.is_human else "false" }};
+const CNV_ROWS = {{ cnv_rows_json | safe }};
+const KARYO_IMGS = {{ karyogram_imgs_json | safe }};
+const REGIONAL_BY_SAMPLE = {{ regional_plots_json | safe }};
+const REGIONAL_BY_KEY = {{ regional_by_key_json | safe }};
+
+// Tab navigation
+function switchTab(tabId) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  const sec = document.getElementById('tab-' + tabId);
+  const btn = document.querySelector('.nav-btn[data-tab="' + tabId + '"]');
+  if (sec) sec.classList.add('active');
+  if (btn) btn.classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+// Lightbox
+function openLightbox(src, caption) {
+  if (!src) return;
+  document.getElementById('lb-img').src = src;
+  document.getElementById('lb-cap').textContent = caption || '';
+  document.getElementById('lightbox').classList.add('open');
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('open');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+
+// Karyogram switcher
+function showKaryogram(sample) {
+  const img = document.getElementById('karyo-img');
+  if (img && KARYO_IMGS[sample]) img.src = KARYO_IMGS[sample];
+}
+
+// Helpers
+function fmtBp(bp) {
+  if (bp >= 1e6) return (bp / 1e6).toFixed(2) + ' Mb';
+  if (bp >= 1e3) return (bp / 1e3).toFixed(1) + ' kb';
+  return bp + ' bp';
+}
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+function pathoBadge(p) {
+  const map = {
+    'Pathogenic': 'badge-patho',
+    'Likely pathogenic': 'badge-lpatho',
+    'Uncertain significance': 'badge-vus',
+    'Likely benign': 'badge-lbenign',
+    'Benign': 'badge-benign'
+  };
+  const cls = map[p] || 'badge-benign';
+  return '<span class="badge ' + cls + '">' + escHtml(p) + '</span>';
+}
+
+// Interactive CNV Explorer
+let filteredRows = CNV_ROWS.slice();
+let sortCol = IS_HUMAN ? 'overall_score' : 'toolNum';
+let sortAsc = false;
+let currentPage = 1;
+let pageSize = 50;
+
+function applyFilters() {
+  const smp = document.getElementById('flt-sample').value;
+  const chr = document.getElementById('flt-chrom').value;
+  const typ = document.getElementById('flt-type').value;
+  const minTools = parseInt(document.getElementById('flt-tools').value || '0', 10);
+  const pathoEl = document.getElementById('flt-patho');
+  const prioEl = document.getElementById('flt-prio');
+  const phenoEl = document.getElementById('flt-pheno');
+  const patho = pathoEl ? pathoEl.value : '';
+  const prio = prioEl ? prioEl.value : '';
+  const pheno = phenoEl ? phenoEl.value : '';
+  const q = (document.getElementById('flt-search').value || '').trim().toLowerCase();
+
+  filteredRows = CNV_ROWS.filter(r => {
+    if (smp && r.sample !== smp) return false;
+    if (chr && r.chrom !== chr) return false;
+    if (typ && r.cnv_type !== typ) return false;
+    if (r.toolNum < minTools) return false;
+    if (patho && r.pathogenicity !== patho) return false;
+    if (prio && r.priority !== prio) return false;
+    if (pheno && r.pheno_group !== pheno) return false;
+    if (q) {
+      const hay = (r.sample + ' ' + r.chrom + ':' + r.start + '-' + r.end + ' ' + r.dosageGene + ' ' + r.tools + ' ' + r.pathogenicity).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  currentPage = 1;
+  sortAndRender();
+}
+
+function resetFilters() {
+  ['flt-sample', 'flt-chrom', 'flt-type', 'flt-patho', 'flt-prio', 'flt-pheno'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.getElementById('flt-tools').value = '0';
+  document.getElementById('flt-search').value = '';
+  applyFilters();
+}
+
+function sortBy(col) {
+  if (sortCol === col) { sortAsc = !sortAsc; } else { sortCol = col; sortAsc = (col === 'sample' || col === 'chrom'); }
+  sortAndRender();
+}
+
+function sortAndRender() {
+  filteredRows.sort((a, b) => {
+    let va = a[sortCol], vb = b[sortCol];
+    if (typeof va === 'number' && typeof vb === 'number') {
+      return sortAsc ? va - vb : vb - va;
+    }
+    va = String(va || ''); vb = String(vb || '');
+    return sortAsc ? va.localeCompare(vb, undefined, {numeric: true}) : vb.localeCompare(va, undefined, {numeric: true});
+  });
+  renderTablePage();
+}
+
+function renderTablePage() {
+  const tbody = document.getElementById('cnv-tbody');
+  const total = filteredRows.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const startIdx = (currentPage - 1) * pageSize;
+  const slice = filteredRows.slice(startIdx, startIdx + pageSize);
+
+  if (!slice.length) {
+    tbody.innerHTML = '<tr><td colspan="12" class="empty-state">No CNVs match the current filter criteria.</td></tr>';
+  } else {
+    let html = '';
+    for (const r of slice) {
+      const typeCls = r.cnv_type === 'DUP' ? 'badge-dup' : 'badge-del';
+      const key = r.sample + '|' + r.chrom + '|' + r.start + '|' + r.end + '|' + r.cn;
+      const reg = REGIONAL_BY_KEY[key];
+      const plotBtn = reg
+        ? '<button class="btn btn-sm btn-primary" onclick="openRegionalByKey(\'' + escHtml(key) + '\')">View Plot</button>'
+        : '<span style="color:#94a3b8; font-size:11.5px;">-</span>';
+      html += '<tr>'
+        + '<td class="mono"><strong>' + escHtml(r.sample) + '</strong></td>'
+        + '<td class="mono">' + escHtml(r.chrom) + ':' + r.start.toLocaleString() + '-' + r.end.toLocaleString() + '</td>'
+        + '<td class="num">' + fmtBp(r.size_bp) + '</td>'
+        + '<td><span class="badge ' + typeCls + '">' + escHtml(r.cnv_type) + ' (CN=' + r.cn + ')</span></td>'
+        + '<td class="num" title="' + escHtml(r.tools) + '"><strong>' + r.toolNum + '</strong> <span style="color:#64748b;font-size:11px;">(' + escHtml(r.tools) + ')</span></td>'
+        + '<td class="num">' + (r.DS != null ? r.DS : '-') + '</td>'
+        + '<td class="num">' + (r.AS != null ? r.AS : '-') + '</td>';
+      if (IS_HUMAN) {
+        html += '<td>' + pathoBadge(r.pathogenicity) + '</td>'
+          + '<td class="mono" style="max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + escHtml(r.dosageGene) + '">' + (r.dosageGene ? escHtml(r.dosageGene) : '<span style="color:#94a3b8;">-</span>') + '</td>'
+          + '<td class="num"><strong>' + Number(r.overall_score).toFixed(2) + '</strong></td>'
+          + '<td><span class="stars">' + escHtml(r.priority) + '</span></td>';
+      }
+      html += '<td>' + plotBtn + '</td></tr>';
+    }
+    tbody.innerHTML = html;
+  }
+  document.getElementById('cnv-count-info').textContent = 'Showing ' + (total ? (startIdx + 1) : 0) + '–' + Math.min(total, startIdx + pageSize) + ' of ' + total.toLocaleString() + ' matching CNVs (total ' + CNV_ROWS.length.toLocaleString() + ')';
+  document.getElementById('page-num-info').textContent = 'Page ' + currentPage + ' / ' + totalPages;
+}
+
+function changePageSize(v) { pageSize = parseInt(v, 10) || 50; currentPage = 1; renderTablePage(); }
+function prevPage() { if (currentPage > 1) { currentPage--; renderTablePage(); } }
+function nextPage() { const tp = Math.max(1, Math.ceil(filteredRows.length / pageSize)); if (currentPage < tp) { currentPage++; renderTablePage(); } }
+
+function jumpToGene(gene) {
+  resetFilters();
+  document.getElementById('flt-search').value = gene;
+  applyFilters();
+  switchTab('explorer');
+}
+function jumpToSampleExplorer(sample) {
+  resetFilters();
+  document.getElementById('flt-sample').value = sample;
+  applyFilters();
+  switchTab('explorer');
+}
+function jumpToSampleRegional(sample) {
+  document.getElementById('reg-sample-select').value = sample;
+  renderRegionalGallery(sample);
+  switchTab('regional');
+}
+function openRegionalByKey(key) {
+  const reg = REGIONAL_BY_KEY[key];
+  if (!reg) return;
+  openLightbox(reg.img_src, reg.sample + ' | ' + reg.chrom + ':' + reg.start.toLocaleString() + '-' + reg.end.toLocaleString() + ' (' + reg.cnv_type + ', CN=' + reg.cn + ')');
+}
+
+function exportTable(fmt) {
+  const sep = fmt === 'csv' ? ',' : '\t';
+  const cols = IS_HUMAN
+    ? ['sample','chrom','start','end','size_bp','cn','cnv_type','tools','toolNum','AS','DS','GS','MS','NS','pathogenicity','PS','dosageGene','overall_score','priority']
+    : ['sample','chrom','start','end','size_bp','cn','cnv_type','tools','toolNum','AS','DS'];
+  const esc = v => {
+    const s = String(v == null ? '' : v);
+    return (fmt === 'csv' && (s.includes(',') || s.includes('"') || s.includes('\n'))) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const lines = [cols.join(sep)];
+  for (const r of filteredRows) lines.push(cols.map(c => esc(r[c])).join(sep));
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'CNVPipe_filtered_cnvs.' + fmt;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// Regional Evidence Gallery
+function renderRegionalGallery(sampleFilter) {
+  const wrap = document.getElementById('regional-gallery');
+  let items = [];
+  if (sampleFilter === '__ALL__') {
+    for (const s of Object.keys(REGIONAL_BY_SAMPLE)) {
+      items = items.concat(REGIONAL_BY_SAMPLE[s]);
+    }
+  } else {
+    items = REGIONAL_BY_SAMPLE[sampleFilter] || [];
+  }
+  if (!items.length) {
+    wrap.innerHTML = '<div class="card empty-state" style="grid-column:1/-1;">No regional plots generated for this selection.</div>';
+    return;
+  }
+  let html = '';
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const typeCls = it.cnv_type === 'DUP' ? 'badge-dup' : 'badge-del';
+    const cardId = 'reg-img-' + i;
+    const toggleBtn = it.samplot_src
+      ? '<button class="btn btn-sm" data-mode="native" onclick="toggleSamplot(this, \'' + cardId + '\', \'' + escHtml(it.img_src) + '\', \'' + escHtml(it.samplot_src) + '\')">Switch to samplot</button>'
+      : '';
+    html += '<div class="reg-card">'
+      + '<div class="reg-card-top">'
+      + '<div>'
+      + '<div class="reg-title"><span class="mono">' + escHtml(it.sample) + '</span> &middot; <span class="mono">' + escHtml(it.chrom) + ':' + it.start.toLocaleString() + '-' + it.end.toLocaleString() + '</span> (' + fmtBp(it.size_bp) + ')</div>'
+      + '<div class="reg-meta">Rank #' + it.rank + ' &middot; Tools: ' + escHtml(it.tools) + ' (' + it.toolNum + ')' + (it.dosageGene ? ' &middot; <strong>Genes: ' + escHtml(it.dosageGene) + '</strong>' : '') + '</div>'
+      + '</div>'
+      + '<div style="display:flex; gap:6px; align-items:center;">'
+      + '<span class="badge ' + typeCls + '">' + escHtml(it.cnv_type) + ' CN=' + it.cn + '</span>'
+      + (IS_HUMAN ? pathoBadge(it.pathogenicity) : '')
+      + toggleBtn
+      + '</div>'
+      + '</div>'
+      + '<div class="fig-wrap"><img id="' + cardId + '" src="' + it.img_src + '" alt="Regional CNV plot" onclick="openLightbox(this.src, \'' + escHtml(it.sample + ' | ' + it.chrom + ':' + it.start + '-' + it.end + ' ' + it.cnv_type) + '\')"></div>'
+      + '</div>';
+  }
+  wrap.innerHTML = html;
+}
+
+function toggleSamplot(btn, imgId, nativeSrc, samplotSrc) {
+  const img = document.getElementById(imgId);
+  if (!img) return;
+  if (btn.dataset.mode === 'native') {
+    img.src = samplotSrc;
+    btn.dataset.mode = 'samplot';
+    btn.textContent = 'Switch to Depth+BAF';
+  } else {
+    img.src = nativeSrc;
+    btn.dataset.mode = 'native';
+    btn.textContent = 'Switch to samplot';
+  }
+}
+
+// Initial render
+sortAndRender();
+renderRegionalGallery('__ALL__');
+</script>
+</body>
+</html>

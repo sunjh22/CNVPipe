@@ -44,9 +44,20 @@ else:
     # Plot CNVs and export CNV table
     include: "rules/report.smk"
 
-# Get final CNV table
+# Get final CNV table and reports
 _multiqc_target = (
     [] if config['params'].get('bam-input', False) else ["cleaned/multiqc-report.html"]
+)
+_include_samplot = bool(config.get('params', {}).get('report', {}).get('include-samplot', False))
+_samplot_sample_targets = (
+    expand("res/report/samplot/{sample}", sample = config['global']['sample-names'])
+    if _include_samplot else []
+)
+_samplot_recurrent_target = (
+    ["res/report/samplot/recurrentCNVs"]
+    if (_include_samplot and config['params']['species'] == 'human'
+        and config.get('settings', {}).get('recurrent', False))
+    else []
 )
 
 if config['params'].get('single-cell', False):
@@ -60,17 +71,13 @@ else:
         rule all:
             input:
                 expand("res/CNVpipe/{sample}.bed", sample = config['global']['sample-names']),
-                expand("res/report/{sample}", sample = config['global']['sample-names']),
+                "res/report/CNVPipe_report.html",
+                _samplot_sample_targets,
                 _multiqc_target,
     else:
-        if config.get('settings', {}).get('recurrent', False):
-            rule all:
-                input:
-                    "res/report/recurrentCNVs",
-                    expand("res/report/{sample}", sample = config['global']['sample-names']),
-                    _multiqc_target,
-        else:
-            rule all:
-                input:
-                    expand("res/report/{sample}", sample = config['global']['sample-names']),
-                    _multiqc_target,
+        rule all:
+            input:
+                "res/report/CNVPipe_report.html",
+                _samplot_sample_targets,
+                _samplot_recurrent_target,
+                _multiqc_target,

@@ -119,22 +119,26 @@ The config file (`config.yaml`) is validated against a JSON schema at startup. K
 |-----------|-------------|
 | `data.samples` | Path to samples TSV |
 | `data.genome` | Reference genome FASTA |
+| `data.phenotype` | Optional sample phenotype/metadata TSV for cohort report stratification |
 | `params.species` | `human`, `rice`, or `others` |
 | `params.genome-build` | `hg38` or `hg19` (for ClassifyCNV; human only) |
 | `params.binSize` | CNV calling resolution (see table above) |
 | `params.single-cell` | Enable single-cell mode |
 | `params.gatk.java-heap` | GATK Java heap in GB (default: 4) |
 | `params.gatk.java-heap-hc` | HaplotypeCaller Java heap in GB (default: 20) |
+| `params.report.*` | Report options: `top-n-plots`, `top-n-recurrent`, `plot-format`, `dpi`, `include-baf`, `include-samplot` (default `False`) |
 
 All dependencies are managed through conda environments (see `envs/`). No runtime package installation occurs.
 
 ### Output of CNVPipe
 
-The output of CNVPipe includes a summary report of reads quality, refined CNV list for each sample, and figures showing the read depth and BAF for high-confidence CNVs for each sample.
+The output of CNVPipe includes an interactive self-contained HTML report, publication-ready summary & regional figures, reads quality summary, and refined CNV tables for each sample.
 
-Summary report of reads quality is `cleaned/multiqc-report.html`.
-
-CNV list is under `res/` of working directory. Results from different tools including CNVPipe, CNVKit, CNVpytor, cn.MOPS, Delly and Smoove are all under this directory. For CNVPipe, a bed file was generated for each sample with locations, exact copy number, various scores (AS, DS, GS, MS, NS, PS), CNVfilteR label, pathogenicity prediction, and dosage-sensitive genes. A priority-sorted version (`*.priority.bed`) is also provided. Coverage plots are under `res/report/{sample}/`.
+- **Interactive HTML Report**: `res/report/CNVPipe_report.html` — self-contained offline dashboard featuring an Executive Cohort Overview (with optional phenotype stratification), Read QC & Filtering Funnel, Ensemble Caller Concordance, Genome-Wide CNV Landscape & Per-Sample Karyograms, an interactive searchable/filterable/exportable CNV Explorer, 3-track Regional CNV Evidence plots (Normalized Read Depth + SNP BAF + RefSeq/ClinGen genes), and Recurrent CNV summaries.
+- **Static Figures & Summary Tables**: `res/report/figures/` (PNG, plus PDF if `params.report.plot-format: "pdf"`) and `res/report/tables/` (`cohort_summary.tsv`, `all_cnvs_annotated.tsv`, `filtering_funnel.tsv`, `report_metrics.json`).
+- **Optional Samplot SV Views**: `res/report/samplot/{sample}/` (generated when `params.report.include-samplot: True`).
+- **MultiQC Read Summary**: `cleaned/multiqc-report.html` (FASTQ input mode).
+- **Per-Tool & Final CNV Tables**: Under `res/` (`CNVPipe`, `CNVKit`, `CNVpytor`, `cn.MOPS`, `Delly`, `Smoove`). For human runs, `res/CNVPipe/{sample}.bed` contains full scores (`AS, DS, GS, MS, NS, PS`), `CNVfilteR` verdict, pathogenicity classification, and dosage-sensitive genes, alongside the priority-ranked `res/CNVPipe/{sample}.priority.bed`.
 
 ## Run on clusters
 
