@@ -12,6 +12,9 @@ properties:
       genome:
         type: string
         description: "Path to reference genome FASTA file"
+      phenotype:
+        type: string
+        description: "Optional path to sample phenotype/metadata TSV for cohort reporting"
       access:
         type: string
         description: "Path to CNVKit access-excludes BED file"
@@ -89,3 +92,23 @@ properties:
             type: [string, integer]
           java-heap-hc:
             type: [string, integer]
+      report:
+        type: object
+        properties:
+          top-n-plots:
+            type: integer
+            minimum: 0
+          top-n-recurrent:
+            type: integer
+            minimum: 0
+          plot-format:
+            type: string
+            enum: [png, pdf]
+          dpi:
+            type: integer
+            minimum: 72
+            maximum: 600
+          include-baf:
+            type: boolean
+          include-samplot:
+            type: boolean

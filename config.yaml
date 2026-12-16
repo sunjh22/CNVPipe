@@ -5,6 +5,10 @@ data:
     samples:    "/data/sunjh/project/CNVPipe/analysis/samples.tsv"
     genome: "/data/sunjh/refs/hg38/analysisSet/hg38.analysisSet.fa"
 
+    # Optional sample phenotype/metadata TSV (e.g., columns: sample/PatientID, sex/Gender, phenotype)
+    # used for cohort stratification in the HTML report. Leave empty if unavailable.
+    phenotype: ""
+
     # 'access' and 'smoove-exclude' files for human and rice are pre-configured under CNVPipe 
     # 'resources/CNVKit' and 'resources/Smoove' directory. They are not mandatory for other sepcies.
     access:    "/data/sunjh/project/CNVPipe/resources/CNVKit/access-excludes.hg38.analysisSet.bed"
@@ -118,3 +122,12 @@ params:
 
     freebayes:
         threads:    8
+
+    # Visualization and HTML report settings (bulk WGS)
+    report:
+        top-n-plots: 10
+        top-n-recurrent: 15
+        plot-format: "png"        # "png" or "pdf" (HTML report always embeds crisp PNGs)
+        dpi: 200
+        include-baf: True         # Include SNP BAF track in regional plots (human bulk)
+        include-samplot: False    # Optional auxiliary samplot SV read-pair plots

@@ -248,7 +248,7 @@ def readCNV2DataFrame(infile, recurrent=False):
     return (cnv_df.iloc[:10].drop('cn', axis=1) if not recurrent else cnv_df.drop('cn', axis=1))
 
 
-def samplotPlot(cnvs, smp_name, control, recurrent=False):
+def samplotPlot(cnvs, smp_name, control, recurrent=False, out_dir=None, dpi=200):
     """Use samplot to plot reads distribution for CNVs"""
     chrom, start, end, cnv = str(cnvs[0]), int(cnvs[1]), int(cnvs[2]), str(cnvs[3])
     size = end - start
@@ -259,25 +259,31 @@ def samplotPlot(cnvs, smp_name, control, recurrent=False):
     if control:
         names.append(control)
         bamFiles.append(f'mapped/{control}.bam')
-    tgt_dir = 'res/report/' + smp_name[0] if not recurrent else 'res/report/recurrentCNVs'
+    if out_dir is None:
+        tgt_dir = 'res/report/' + smp_name[0] if not recurrent else 'res/report/recurrentCNVs'
+    else:
+        tgt_dir = out_dir
     os.makedirs(tgt_dir, exist_ok=True)
     outFile = os.path.join(tgt_dir, f'{chrom}_{start}_{end}_{cnv}.png')
+    width = max(6, len(names) * 3)
+    height = max(3, min(8, len(names) * 2))
     subprocess.run(['samplot', 'plot',
                     '-n', *names,
                     '-b', *bamFiles,
                     '-c', chrom,
                     '-s', str(plot_start),
                     '-e', str(plot_end),
+                    '-t', cnv,
                     '-w', '300',
                     '--same_yaxis_scales',
                     '--max_coverage_points', '1000',
                     '--coverage_tracktype', 'superimpose',
                     '--coverage-only',
-                    '--legend_fontsize', '2',
-                    '--marker_size', '1',
-                    '--dpi', '100',
-                    '-H', '2',
-                    '-W', str(len(names) * 2),
+                    '--legend_fontsize', '8',
+                    '--marker_size', '2',
+                    '--dpi', str(dpi),
+                    '-H', str(height),
+                    '-W', str(width),
                     '-o', outFile], check=True)
 
 
