@@ -1,42 +1,47 @@
 #!/usr/bin/env python3
 """Count reads per genomic bin for single-cell CNV analysis."""
 
+import os
+import statistics
 import sys
 import pysam
-import statistics
-import os
 
-if len(sys.argv) != 5:
-    sys.exit("Usage: python countReads.py <bamFile> <boundaryFile> <countsFile> <medianCountsFile>")
 
-inputBam = sys.argv[1]
-inputBins = sys.argv[2]
-outputCount = sys.argv[3]
-outputMedianStat = sys.argv[4]
+def extract_sample_name(bam_path):
+    base = os.path.basename(bam_path)
+    if base.endswith('.bam'):
+        return base[:-len('.bam')]
+    return os.path.splitext(base)[0]
 
-samplename = os.path.basename(inputBam).split('.')[0]
 
-bamfile = pysam.AlignmentFile(inputBam, 'rb')
+if __name__ == '__main__':
+    if len(sys.argv) != 5:
+        sys.exit("Usage: python countReads.py <bamFile> <boundaryFile> <countsFile> <statsFile>")
 
-with open(inputBins, 'r') as f:
-    bins = [x.strip().split('\t')[:4] for x in f if not x.startswith('chrom')]
+    inputBam = sys.argv[1]
+    inputBins = sys.argv[2]
+    outputCount = sys.argv[3]
+    outputStat = sys.argv[4]
 
-count = []
-for bin in bins:
-    tmp_count = 0
-    for read in bamfile.fetch(bin[0], start=int(bin[1]), end=int(bin[3])):
-        tmp_count += 1
-    count.append(tmp_count)
+    samplename = extract_sample_name(inputBam)
 
-countSum = sum(count)
-countMedian = statistics.median(count)
+    with open(inputBins, 'r') as f:
+        bins = [x.strip().split('\t')[:4] for x in f if x.strip() and not x.startswith('chrom')]
 
-with open(outputCount, 'w') as f:
-    print('chrom\tstart\tabsStart\tcount', file=f)
-    for i in range(len(bins)):
-        print('\t'.join(bins[i][:3]), count[i], sep='\t', file=f)
+    count = []
+    with pysam.AlignmentFile(inputBam, 'rb') as bamfile:
+        for b in bins:
+            tmp_count = sum(1 for _ in bamfile.fetch(b[0], start=int(b[1]), end=int(b[3])))
+            count.append(tmp_count)
 
-# Write per-sample stats file to avoid race conditions from parallel append.
-per_sample_stat = outputMedianStat + '.' + samplename
-with open(per_sample_stat, 'w') as f:
-    print(samplename, countSum, countMedian, sep='\t', file=f)
+    countSum = sum(count)
+    countMedian = statistics.median(count) if count else 0
+
+    with open(outputCount, 'w') as f:
+        print('chrom\tstart\tabsStart\tcount', file=f)
+        for i in range(len(bins)):
+            print('\t'.join(bins[i][:3]), count[i], sep='\t', file=f)
+
+    # Write per-sample stats file (tracked as explicit Snakemake output, no shared-file race).
+    with open(outputStat, 'w') as f:
+        print(samplename, countSum, countMedian, sep='\t', file=f)

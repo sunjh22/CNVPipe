@@ -1,120 +1,108 @@
 #!/usr/bin/env Rscript
 # This Rscript performs CBS segmentation for single-cell CNV profiles.
-# Usage: Rscript cbs.plot.r <gc-content-file> <varbin-data> <output> <ploidy-file> <ploidy> <bad-bins>
+# Usage: Rscript cbs.plot.r <gc-content-file> <varbin-data> <output> <ploidy-file> <ploidy> [bad-bins]
 
-suppressMessages(library(aCGH))
 suppressMessages(library(DNAcopy))
 
-args=commandArgs(T)
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args) < 5) {
+    stop("Usage: Rscript cbs.plot.r <gc-content-file> <varbin-data> <output> <ploidy-file> <ploidy> [bad-bins]")
+}
 
 # Normalize reads count in bins by GC content
 lowess.gc <- function(jtkx, jtky) {
-    jtklow <- lowess(jtkx, log(jtky), f=0.05)
-	jtkz <- approx(jtklow$x, jtklow$y, jtkx)
-	return(exp(log(jtky) - jtkz$y))
+    jtklow <- lowess(jtkx, log(jtky), f = 0.05)
+    jtkz <- approx(jtklow$x, jtklow$y, jtkx)
+    return(exp(log(jtky) - jtkz$y))
 }
 
-cbs.segment01 <- function(bad.bins, varbin.gc, varbin.data, outputfile, ploidyFile, alpha, nperm, undo.prune, min.width, esti_ploidy=F) {
-	gc <- read.table(varbin.gc, header=T)
-	bad <- read.table(bad.bins, header=F)
-
-	chrom.numeric <- sub('chr', '', gc$chrom)
-	chrom.numeric[which(gc$chrom == "chrX")] <- "23"
-	chrom.numeric[which(gc$chrom == "chrY")] <- "24"
-	chrom.numeric <- as.numeric(chrom.numeric)
-
-	thisRatio <- read.table(varbin.data, header=T) 
-	thisRatio$chrom <- chrom.numeric
-	a <- thisRatio$count + 1
-	thisRatio$ratio <- a / mean(a)
-	thisRatio$gc.content <- gc$gc.content
-	thisRatio$lowratio <- lowess.gc(thisRatio$gc.content, thisRatio$ratio)
-
-	# a <- quantile(gc$bin.length, 0.985)
-	thisRatioNobad <- thisRatio[which(bad[, 1] == 0), ]
-
-	sampleName <- strsplit(x=basename(varbin.data), split='\\.')[[1]][1]
-	# segment and smooth bin, here lowratio was logged by 2
-	set.seed(25)
-	CNA.object <- CNA(log(thisRatioNobad$lowratio, base=2), thisRatioNobad$chrom, thisRatioNobad$start, 
-	                  data.type="logratio", sampleid=sampleName) 
-	smoothed.CNA.object <- smooth.CNA(CNA.object) 
-	segment.smoothed.CNA.object <- segment(smoothed.CNA.object, alpha=alpha, nperm=nperm, undo.splits="prune", 
-	                                       undo.prune = undo.prune, min.width=min.width) 
-	thisShort <- segment.smoothed.CNA.object[[2]]
-
-	m <- matrix(data=0, nrow=nrow(thisRatioNobad), ncol=1)	
-	prevEnd <- 0
-	for (i in 1:nrow(thisShort)) {
-		thisStart <- prevEnd + 1
-		thisEnd <- prevEnd + thisShort$num.mark[i]
-		m[thisStart:thisEnd, 1] <- 2^thisShort$seg.mean[i]
-		prevEnd = thisEnd
-	}
-
-	thisRatioNobad$seg.mean.LOWESS <- m[, 1]
-
-	# merge.ratio <- mergeLevels(thisRatioNobad$lowratio, thisRatioNobad$seg.mean.LOWESS)
-	# thisRatioNobad$mergeRatio <- merge.ratio$vecMerged
-
-	# use seg.mean.LOWESS to estimate ploidy is more accurate than mergeRatio
-	if(!esti_ploidy){
-	  # assume ploidy is 2
-	  thisRatioNobad$cn <- round(thisRatioNobad$seg.mean.LOWESS*2)
-	}else{
-	  # predict the best ploidy by least-square fits
-	  multiplier <- seq(1.5, 5.5, 0.05)
-	  # multiplier <- seq(1.5, 5.5, 0.1)
-	  ratio <- thisRatioNobad$seg.mean.LOWESS
-	  square_sum_vector <- rep(0, length(multiplier))
-	  for (i in seq_along(multiplier)) {
-	    tmp_multi <- multiplier[i]
-	    tmp_multi_ratio <- ratio*tmp_multi
-	    tmp_round_ratio <- round(tmp_multi_ratio)
-	    tmp_square_sum <- sum((tmp_multi_ratio-tmp_round_ratio)^2)
-	    square_sum_vector[i] <- tmp_square_sum
-	  }
-	  best_multi <- multiplier[which(square_sum_vector==min(square_sum_vector))]
-	  thisRatioNobad$cn <- round(thisRatioNobad$seg.mean.LOWESS*best_multi)
-	  Sys.sleep(runif(1, 1, 2))
-	  cat(sampleName, best_multi, min(square_sum_vector), file = ploidyFile, sep='\t', append = T)
-	  cat('\n', file = ploidyFile, append = T)
-	}
-
-	write.table(thisRatioNobad, file=outputfile, sep="\t", quote=F, row.names=F)
-
-	# Plot CNV
-	if(FALSE){
-		# plot the segmented bins
-		chr <- thisRatioNobad$chrom
-		chr.shift <- c(chr[-1], chr[length(chr)])
-		vlines <- c(1, thisRatioNobad$abspos[which(chr != chr.shift) + 1], thisRatioNobad$abspos[nrow(thisRatioNobad)])
-		hlines <- c(0.5, 1.0, 1.5, 2.0)
-		chr.text <- c(1:22, "X", "Y")
-		chr.text <- chr.text[c(1:14, 16, 18, 20, 22:24)]
-		vlines.shift <- c(vlines[-1], 4*10^9)
-		chr.at <- vlines + (vlines.shift - vlines) / 2
-		chr.at <- chr.at[c(1:14, 16, 18, 20, 22:24)]
-		x.at <- c(0, 0.5, 1, 1.5, 2, 2.5, 3) * 10^9
-		x.labels <- c("0", "0.5", "1.0", "1.5", "2.0", "2.5", "3.0")
-		y.at <- c(0.005, 0.020, 0.100, 0.500, 2.000)
-		y.labels <- c("0.005", "0.020", "0.100", "0.500", "2.000")
-
-		postscript(paste(sample.name, ".wg.nobad.ps", sep=""), height=400, width=600)
-		par(mar=c(5.1,4.1,4.1,4.1))
-		plot(x=thisRatioNobad$abspos, y=thisRatioNobad$lowratio, log="y", main=sample.name, xaxt="n", xlab="Genome Position Gb", yaxt="n", ylab="Ratio", col="#CCCCCC", cex=0.5)
-		axis(1, at=x.at, labels=x.labels)
-		axis(2, at=y.at, labels=y.labels)
-		lines(x=thisRatioNobad$abspos, y=thisRatioNobad$lowratio, col="#CCCCCC", cex=0.5)
-		points(x=thisRatioNobad$abspos, y=thisRatioNobad$mergeRatio, col="#0000AA", cex=0.5)
-		lines(x=thisRatioNobad$abspos, y=thisRatioNobad$mergeRatio, col="#0000AA", cex=0.5)
-		abline(h=hlines)
-		abline(v=vlines)
-		mtext(chr.text, at = chr.at)
-		dev.off()
-	}
+parse.ploidy <- function(ploidy_arg) {
+    if (is.null(ploidy_arg) || is.na(ploidy_arg) || !nzchar(trimws(ploidy_arg)) || tolower(trimws(ploidy_arg)) == "auto") {
+        return(seq(1.5, 5.5, 0.05))
+    }
+    vals <- suppressWarnings(as.numeric(strsplit(trimws(ploidy_arg), "/")[[1]]))
+    if (length(vals) == 0 || any(is.na(vals)) || any(vals <= 0)) {
+        stop(paste0("Invalid ploidy specification: '", ploidy_arg, "'. Use 'auto', a number like '2', or '/'-separated candidates like '1.7/2/3/3.3'."))
+    }
+    return(vals)
 }
 
-cbs.segment01(bad.bins=args[5],
-			varbin.gc=args[1], varbin.data=args[2], outputfile=args[3], ploidyFile = args[4],
-			alpha=0.0001, nperm=1000, undo.prune=0.05, min.width=5, esti_ploidy=T)
+cbs.segment01 <- function(bad.bins, varbin.gc, varbin.data, outputfile, ploidyFile, ploidy_arg, alpha, nperm, undo.prune, min.width) {
+    gc <- read.table(varbin.gc, header = TRUE)
+
+    chrom.numeric <- sub('^chr', '', as.character(gc$chrom))
+    chrom.numeric[chrom.numeric == "X"] <- "23"
+    chrom.numeric[chrom.numeric == "Y"] <- "24"
+    chrom.numeric <- as.numeric(chrom.numeric)
+
+    thisRatio <- read.table(varbin.data, header = TRUE)
+    thisRatio$chrom <- chrom.numeric
+    a <- thisRatio$count + 1
+    thisRatio$ratio <- a / mean(a)
+    thisRatio$gc.content <- gc$gc.content
+    thisRatio$lowratio <- lowess.gc(thisRatio$gc.content, thisRatio$ratio)
+
+    if (!is.null(bad.bins) && !is.na(bad.bins) && nzchar(trimws(bad.bins))) {
+        bad <- read.table(bad.bins, header = FALSE)
+        thisRatioNobad <- thisRatio[which(bad[, 1] == 0), ]
+    } else {
+        thisRatioNobad <- thisRatio
+    }
+
+    sampleName <- sub("\\.varbin\\.txt$", "", basename(varbin.data))
+    # segment and smooth bin, here lowratio was logged by 2
+    set.seed(25)
+    CNA.object <- CNA(log(thisRatioNobad$lowratio, base = 2), thisRatioNobad$chrom, thisRatioNobad$start,
+                      data.type = "logratio", sampleid = sampleName)
+    smoothed.CNA.object <- smooth.CNA(CNA.object)
+    segment.smoothed.CNA.object <- segment(smoothed.CNA.object, alpha = alpha, nperm = nperm, undo.splits = "prune",
+                                           undo.prune = undo.prune, min.width = min.width)
+    thisShort <- segment.smoothed.CNA.object[[2]]
+
+    m <- matrix(data = 0, nrow = nrow(thisRatioNobad), ncol = 1)
+    prevEnd <- 0
+    for (i in seq_len(nrow(thisShort))) {
+        thisStart <- prevEnd + 1
+        thisEnd <- prevEnd + thisShort$num.mark[i]
+        m[thisStart:thisEnd, 1] <- 2^thisShort$seg.mean[i]
+        prevEnd <- thisEnd
+    }
+
+    thisRatioNobad$seg.mean.LOWESS <- m[, 1]
+
+    # Estimate/select best ploidy multiplier by least-squares fit against integer copy numbers
+    multiplier <- parse.ploidy(ploidy_arg)
+    ratio <- thisRatioNobad$seg.mean.LOWESS
+    square_sum_vector <- numeric(length(multiplier))
+    for (i in seq_along(multiplier)) {
+        tmp_multi_ratio <- ratio * multiplier[i]
+        tmp_round_ratio <- round(tmp_multi_ratio)
+        square_sum_vector[i] <- sum((tmp_multi_ratio - tmp_round_ratio)^2)
+    }
+    best_idx <- which.min(square_sum_vector)
+    best_multi <- multiplier[best_idx]
+    best_sse <- square_sum_vector[best_idx]
+
+    thisRatioNobad$cn <- round(thisRatioNobad$seg.mean.LOWESS * best_multi)
+
+    # Write per-sample ploidy file (avoids parallel append race conditions)
+    cat(sampleName, best_multi, best_sse, file = ploidyFile, sep = '\t', append = FALSE)
+    cat('\n', file = ploidyFile, append = TRUE)
+
+    write.table(thisRatioNobad, file = outputfile, sep = "\t", quote = FALSE, row.names = FALSE)
+}
+
+bad_bins_arg <- if (length(args) >= 6) args[6] else ""
+cbs.segment01(
+    bad.bins = bad_bins_arg,
+    varbin.gc = args[1],
+    varbin.data = args[2],
+    outputfile = args[3],
+    ploidyFile = args[4],
+    ploidy_arg = args[5],
+    alpha = 0.0001,
+    nperm = 1000,
+    undo.prune = 0.05,
+    min.width = 5
+)
+

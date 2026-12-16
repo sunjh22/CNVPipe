@@ -8,40 +8,39 @@ rule counts:
         bai = "mapped/{sample}.bam.bai",
     output:
         counts = "counts/{sample}.varbin.txt",
+        stats = "counts/{sample}.stats.txt",
     params:
         absPath = config['params']['absPath'],
         boundary = config['data']['bin-boundary'],
-        medianCount = "medianCount.txt",
     conda:
         "../envs/pysam.yaml"
     shell:
-        "python {params.absPath}/scripts/countReads.py {input.bam} {params.boundary} {output.counts} {params.medianCount}"
+        "python {params.absPath}/scripts/countReads.py {input.bam} {params.boundary} {output.counts} {output.stats}"
 
 rule segment:
     input:
         rules.counts.output.counts,
     output:
-        "segment/{sample}.cna.txt",
+        cna = "segment/{sample}.cna.txt",
+        ploidy = "segment/{sample}.ploidy.txt",
     params:
         absPath = config['params']['absPath'],
         boundary = config['data']['bin-boundary'],
-        ploidyFile = "ploidyEstimate.txt",
-        ploidy = config['params']['ploidy'],
+        ploidy = config['params'].get('ploidy', '2'),
         badBins = config['data'].get('bad-bins', ''),
     log:
         "logs/segment/{sample}.rscript.log"
     conda:
         "../envs/pysam.yaml"
     shell:
-        "Rscript {params.absPath}/scripts/cbs.plot.r {params.boundary} {input} {output} "
-        "{params.ploidyFile} {params.ploidy} {params.badBins} 1>{log} 2>&1"
+        "Rscript {params.absPath}/scripts/cbs.plot.r {params.boundary} {input} {output.cna} "
+        "{output.ploidy} \"{params.ploidy}\" \"{params.badBins}\" 1>{log} 2>&1"
 
 rule integrate:
     input:
-        expand("segment/{sample}.cna.txt", sample = config['global']['sample-names']),
+        cna = expand("segment/{sample}.cna.txt", sample = config['global']['sample-names']),
+        stats = expand("counts/{sample}.stats.txt", sample = config['global']['sample-names']),
     output:
         "cnaMatrix.txt",
-    params:
-        "medianCount.txt",
     script:
         "../scripts/cnaIntegrate.py"

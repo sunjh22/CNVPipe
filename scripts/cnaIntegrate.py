@@ -2,61 +2,84 @@
 """Integrate single-cell CNA profiles into a combined matrix for CNVPipe."""
 
 from collections import defaultdict
-import glob
+import os
+import sys
 
-inputfile = snakemake.input[:]
+
+def extract_sample_name(cna_path):
+    base = os.path.basename(cna_path)
+    if base.endswith('.cna.txt'):
+        return base[:-len('.cna.txt')]
+    return os.path.splitext(base)[0]
+
+
+cna_files = list(snakemake.input.cna)
+stat_files = list(snakemake.input.stats)
 outputfile = snakemake.output[0]
-medianPrefix = snakemake.params[0]
 
-samples = []
-# Read per-sample stat files (written by countReads.py as medianCount.txt.<samplename>)
-for stat_file in glob.glob(medianPrefix + '.*'):
+passing_samples = set()
+for stat_file in stat_files:
     with open(stat_file, 'r') as f:
-        for x in f:
-            x = x.strip().split('\t')
-            sample = x[0]
-            totalReads = float(x[1])
-            medianCount = float(x[2])
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            fields = line.split('\t')
+            sample = fields[0]
+            totalReads = float(fields[1])
+            medianCount = float(fields[2])
             if totalReads > 700000 and medianCount > 35:
-                samples.append(sample)
-
-samples = set(samples)
+                passing_samples.add(sample)
 
 chrInfo = defaultdict(list)
 chrInfo['chr'].append('chr')
 chrInfo['pos'].append('pos')
 
 matrix = []
-flag = 0
+coords_recorded = False
+integrated_count = 0
 
-for x in inputfile:
-	node = x.split('/')[-1].split('.')[0]
-	if node not in samples:
-		print("Sample {:s} does not have good quality".format(node))
-		continue
-	print("Sample processing:", node)
-	temp = [node]
-	with open(x, 'r') as f:
-		for line in f:
-			# remove CNAs in chromosome Y
-			if line.startswith('chrom') or line.startswith('24'):
-				continue
-			line = line.strip().split('\t')
-			if flag == 0:
-				chrInfo['chr'].append(line[0])
-				chrInfo['pos'].append(line[1])
-			integerCN = int(line[8])
-			temp.append(integerCN)
-	if chrInfo['chr'] not in matrix:
-		matrix.append(chrInfo['chr'])
-		matrix.append(chrInfo['pos'])
-	matrix.append(temp)
-	flag = 1
+for cna_path in cna_files:
+    node = extract_sample_name(cna_path)
+    if node not in passing_samples:
+        print(f"Sample {node} does not pass QC thresholds (totalReads > 700000 and medianCount > 35)")
+        continue
+    print("Sample processing:", node)
+    temp = [node]
+    cn_idx = 8
+    with open(cna_path, 'r') as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            fields = line.split('\t')
+            if fields[0] == 'chrom':
+                if 'cn' in fields:
+                    cn_idx = fields.index('cn')
+                continue
+            # Exclude chromosome Y (encoded as 24)
+            if fields[0] == '24':
+                continue
+            if not coords_recorded:
+                chrInfo['chr'].append(fields[0])
+                chrInfo['pos'].append(fields[1])
+            integerCN = int(round(float(fields[cn_idx])))
+            temp.append(integerCN)
+    if not coords_recorded:
+        matrix.append(chrInfo['chr'])
+        matrix.append(chrInfo['pos'])
+        coords_recorded = True
+    matrix.append(temp)
+    integrated_count += 1
 
-t_matrix = list(zip(*matrix))
+t_matrix = list(zip(*matrix)) if matrix else []
 
 with open(outputfile, 'w') as f:
-	for i in range(len(t_matrix)):
-		print(*t_matrix[i], sep = '\t', file=f)
+    if not t_matrix:
+        print('chr\tpos', file=f)
+        print("WARNING: 0 single-cell samples passed QC thresholds; wrote empty cnaMatrix.", file=sys.stderr)
+    else:
+        for row in t_matrix:
+            print(*row, sep='\t', file=f)
 
-print('Totally {:d} samples are integrated'.format(len(samples)))
+print(f'Totally {integrated_count} samples are integrated')
