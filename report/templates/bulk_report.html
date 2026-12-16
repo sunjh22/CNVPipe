@@ -539,11 +539,16 @@ tbody tr:hover { background: #f8fafc; }
       <div class="card-header">
         <div>
           <h3>Per-Sample CNV &amp; Quality Summary</h3>
-          <p class="card-desc">Click a sample's action buttons to inspect its karyogram, filtered CNV table, or regional read-depth/BAF plots.</p>
+          <p class="card-desc">Click a sample's action buttons to inspect its filtered CNV table or regional read-depth/BAF plots.</p>
         </div>
+        {% if samples | length > 15 %}
+        <div class="ctrl-group">
+          <input type="text" id="smp-summary-search" placeholder="Filter samples / phenotype..." oninput="filterSummaryTable(this.value)">
+        </div>
+        {% endif %}
       </div>
-      <div class="table-wrap">
-        <table>
+      <div class="table-wrap" style="{% if samples | length > 20 %}max-height: 540px; overflow-y: auto;{% endif %}">
+        <table id="sample-summary-table">
           <thead>
             <tr>
               <th>Sample</th>
@@ -689,7 +694,7 @@ tbody tr:hover { background: #f8fafc; }
       <div class="fig-wrap" style="margin-bottom: 14px;">
         <img src="{{ summary_imgs.filtering_funnel }}" alt="Filtering Funnel" onclick="openLightbox(this.src, 'CNV Filtering Funnel & Per-Sample Burden')">
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" style="{% if filtering_funnel | length > 20 %}max-height: 480px; overflow-y: auto;{% endif %}">
         <table>
           <thead>
             <tr>
@@ -947,7 +952,10 @@ tbody tr:hover { background: #f8fafc; }
       </div>
       <div class="ctrl-group">
         <label>Filter Sample</label>
-        <select id="reg-sample-select" onchange="renderRegionalGallery(this.value)">
+        <select id="reg-sample-select" onchange="selectRegionalFilter(this.value)">
+          {% if run_info.is_human %}
+          <option value="__PATHO__">Pathogenic / Likely Pathogenic Only</option>
+          {% endif %}
           <option value="__ALL__">All Samples ({{ total_regional_plots }} plots)</option>
           {% for s in run_info.samples %}
           <option value="{{ s }}">{{ s }} ({{ regional_plots.get(s, []) | length }} plots)</option>
@@ -956,6 +964,7 @@ tbody tr:hover { background: #f8fafc; }
       </div>
     </div>
     <div id="regional-gallery" class="regional-grid"></div>
+    <div id="regional-pager" class="pager" style="margin-top: 16px;"></div>
   </section>
 
   <!-- ===================== TAB 6: RECURRENT CNVS ===================== -->
@@ -1278,26 +1287,64 @@ function exportTable(fmt) {
   URL.revokeObjectURL(a.href);
 }
 
-// Regional Evidence Gallery
-function renderRegionalGallery(sampleFilter) {
-  const wrap = document.getElementById('regional-gallery');
+// Sample summary table quick filter (large cohorts)
+function filterSummaryTable(q) {
+  const term = (q || '').trim().toLowerCase();
+  const rows = document.querySelectorAll('#sample-summary-table tbody tr');
+  rows.forEach(tr => {
+    tr.style.display = (!term || tr.textContent.toLowerCase().includes(term)) ? '' : 'none';
+  });
+}
+
+// Regional Evidence Gallery (lazy-loaded & paginated for 150+ sample cohorts)
+let regCurrentFilter = '__ALL__';
+let regPage = 1;
+const REG_PAGE_SIZE = 24;
+
+function selectRegionalFilter(val) {
+  regCurrentFilter = val;
+  regPage = 1;
+  renderRegionalGallery(val);
+}
+
+function getRegionalItems(sampleFilter) {
   let items = [];
-  if (sampleFilter === '__ALL__') {
+  if (sampleFilter === '__ALL__' || sampleFilter === '__PATHO__') {
     for (const s of Object.keys(REGIONAL_BY_SAMPLE)) {
       items = items.concat(REGIONAL_BY_SAMPLE[s]);
+    }
+    if (sampleFilter === '__PATHO__') {
+      items = items.filter(it => it.pathogenicity === 'Pathogenic' || it.pathogenicity === 'Likely pathogenic');
+      items.sort((a, b) => (b.overall_score || 0) - (a.overall_score || 0));
     }
   } else {
     items = REGIONAL_BY_SAMPLE[sampleFilter] || [];
   }
+  return items;
+}
+
+function renderRegionalGallery(sampleFilter) {
+  regCurrentFilter = sampleFilter;
+  const wrap = document.getElementById('regional-gallery');
+  const pager = document.getElementById('regional-pager');
+  const items = getRegionalItems(sampleFilter);
+
   if (!items.length) {
-    wrap.innerHTML = '<div class="card empty-state" style="grid-column:1/-1;">No regional plots generated for this selection.</div>';
+    wrap.innerHTML = '<div class="card empty-state" style="grid-column:1/-1;">No regional plots match this selection.</div>';
+    if (pager) pager.innerHTML = '';
     return;
   }
+
+  const totalPages = Math.max(1, Math.ceil(items.length / REG_PAGE_SIZE));
+  if (regPage > totalPages) regPage = totalPages;
+  const startIdx = (regPage - 1) * REG_PAGE_SIZE;
+  const pageItems = items.slice(startIdx, startIdx + REG_PAGE_SIZE);
+
   let html = '';
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
+  for (let i = 0; i < pageItems.length; i++) {
+    const it = pageItems[i];
     const typeCls = it.cnv_type === 'DUP' ? 'badge-dup' : 'badge-del';
-    const cardId = 'reg-img-' + i;
+    const cardId = 'reg-img-' + (startIdx + i);
     const toggleBtn = it.samplot_src
       ? '<button class="btn btn-sm" data-mode="native" onclick="toggleSamplot(this, \'' + cardId + '\', \'' + escHtml(it.img_src) + '\', \'' + escHtml(it.samplot_src) + '\')">Switch to samplot</button>'
       : '';
@@ -1313,10 +1360,29 @@ function renderRegionalGallery(sampleFilter) {
       + toggleBtn
       + '</div>'
       + '</div>'
-      + '<div class="fig-wrap"><img id="' + cardId + '" src="' + it.img_src + '" alt="Regional CNV plot" onclick="openLightbox(this.src, \'' + escHtml(it.sample + ' | ' + it.chrom + ':' + it.start + '-' + it.end + ' ' + it.cnv_type) + '\')"></div>'
+      + '<div class="fig-wrap"><img loading="lazy" id="' + cardId + '" src="' + it.img_src + '" alt="Regional CNV plot" onclick="openLightbox(this.src, \'' + escHtml(it.sample + ' | ' + it.chrom + ':' + it.start + '-' + it.end + ' ' + it.cnv_type) + '\')"></div>'
       + '</div>';
   }
   wrap.innerHTML = html;
+
+  if (pager) {
+    if (totalPages > 1) {
+      pager.innerHTML = '<div>Showing plots ' + (startIdx + 1) + '–' + Math.min(items.length, startIdx + REG_PAGE_SIZE) + ' of ' + items.length.toLocaleString() + '</div>'
+        + '<div style="display:flex; gap:8px; align-items:center;">'
+        + '<button class="btn btn-sm" onclick="regPrevPage()">&laquo; Prev</button>'
+        + '<span>Page ' + regPage + ' / ' + totalPages + '</span>'
+        + '<button class="btn btn-sm" onclick="regNextPage()">Next &raquo;</button>'
+        + '</div>';
+    } else {
+      pager.innerHTML = '<div>Showing all ' + items.length + ' plot(s)</div>';
+    }
+  }
+}
+
+function regPrevPage() { if (regPage > 1) { regPage--; renderRegionalGallery(regCurrentFilter); window.scrollTo({top: 0, behavior: 'instant'}); } }
+function regNextPage() {
+  const tp = Math.max(1, Math.ceil(getRegionalItems(regCurrentFilter).length / REG_PAGE_SIZE));
+  if (regPage < tp) { regPage++; renderRegionalGallery(regCurrentFilter); window.scrollTo({top: 0, behavior: 'instant'}); }
 }
 
 function toggleSamplot(btn, imgId, nativeSrc, samplotSrc) {
@@ -1333,9 +1399,23 @@ function toggleSamplot(btn, imgId, nativeSrc, samplotSrc) {
   }
 }
 
-// Initial render
+// Initial render: default large cohorts to Pathogenic/LP (if present) else first sample
 sortAndRender();
-renderRegionalGallery('__ALL__');
+(function initRegional() {
+  const sel = document.getElementById('reg-sample-select');
+  const allCount = getRegionalItems('__ALL__').length;
+  let initial = '__ALL__';
+  if (allCount > 40) {
+    if (IS_HUMAN && getRegionalItems('__PATHO__').length > 0) {
+      initial = '__PATHO__';
+    } else {
+      const firstSample = Object.keys(REGIONAL_BY_SAMPLE)[0];
+      if (firstSample) initial = firstSample;
+    }
+  }
+  if (sel) sel.value = initial;
+  renderRegionalGallery(initial);
+})();
 </script>
 </body>
 </html>

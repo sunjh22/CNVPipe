@@ -131,3 +131,4 @@ params:
         dpi: 200
         include-baf: True         # Include SNP BAF track in regional plots (human bulk)
         include-samplot: False    # Optional auxiliary samplot SV read-pair plots
+        threads: 4                # Parallel worker processes for figure rendering

@@ -108,6 +108,8 @@ rule plot_bulk_figures:
         plot_format = str(_report_cfg.get("plot-format", "png")),
         include_baf = _include_baf,
         gatk_snp = bool(config.get("settings", {}).get("gatk-snp", False)),
+    threads:
+        int(_report_cfg.get("threads", 4))
     log:
         "logs/report/plot_bulk_figures.log"
     conda:

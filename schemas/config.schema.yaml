@@ -112,3 +112,6 @@ properties:
             type: boolean
           include-samplot:
             type: boolean
+          threads:
+            type: integer
+            minimum: 1

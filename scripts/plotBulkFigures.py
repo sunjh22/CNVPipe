@@ -7,6 +7,7 @@ for the CNVPipe bulk WGS report."""
 import argparse
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import json
 import math
 import os
@@ -469,23 +470,33 @@ def plot_read_qc(metrics, out_png, dpi=200, also_pdf=False):
     if not qc_list:
         return None
 
+    large_n = len(qc_list) > 25
+    if large_n:
+        qc_list = sorted(qc_list, key=lambda q: q["reads_after"], reverse=True)
+
     samples = [q["sample"] for q in qc_list]
     roles = [q.get("role", "sample") for q in qc_list]
     x = np.arange(len(samples))
     bar_colors = [COLORS["CTRL"] if r == "control" else "#0284C7" for r in roles]
 
-    fig, axes = plt.subplots(1, 3, figsize=(max(11, len(samples) * 1.15 + 4), 4.0))
+    fig_w = 13.0 if large_n else max(11, len(samples) * 1.15 + 4)
+    fig, axes = plt.subplots(1, 3, figsize=(fig_w, 4.1))
 
     # Panel 1: Clean vs Filtered reads (M)
     after_m = [q["reads_after"] / 1e6 for q in qc_list]
     dropped_m = [max(0, q["reads_before"] - q["reads_after"]) / 1e6 for q in qc_list]
-    axes[0].bar(x, after_m, color=bar_colors, width=0.62)
-    axes[0].bar(x, dropped_m, bottom=after_m, color="#CBD5E1", width=0.62)
+    bw = 0.85 if large_n else 0.62
+    axes[0].bar(x, after_m, color=bar_colors, width=bw)
+    axes[0].bar(x, dropped_m, bottom=after_m, color="#CBD5E1", width=bw)
     axes[0].set_ylim(0, max([a + b for a, b in zip(after_m, dropped_m)] or [1]) * 1.18)
     axes[0].set_title("Sequencing Reads (fastp)")
     axes[0].set_ylabel("Reads (Millions)")
-    axes[0].set_xticks(x)
-    axes[0].set_xticklabels(samples, rotation=35, ha="right", fontsize=8.5)
+    if large_n:
+        axes[0].set_xticks([])
+        axes[0].set_xlabel(f"Samples ranked by clean reads (n={len(samples)})")
+    else:
+        axes[0].set_xticks(x)
+        axes[0].set_xticklabels(samples, rotation=35, ha="right", fontsize=8.5)
     h0 = [mpatches.Patch(color="#0284C7", label="Case (passed)"), mpatches.Patch(color="#CBD5E1", label="Filtered")]
     if "control" in roles:
         h0.insert(1, mpatches.Patch(color=COLORS["CTRL"], label="Control"))
@@ -495,7 +506,7 @@ def plot_read_qc(metrics, out_png, dpi=200, also_pdf=False):
     # Panel 2: Q30 & Q20 base rates
     q30 = [q["q30_rate_pct"] for q in qc_list]
     q20 = [q["q20_rate_pct"] for q in qc_list]
-    w = 0.35
+    w = 0.42 if large_n else 0.35
     axes[1].bar(x - w / 2, q20, width=w, color="#93C5FD", label="Q20 (%)")
     axes[1].bar(x + w / 2, q30, width=w, color="#2563EB", label="Q30 (%)")
     axes[1].axhline(80, color="#DC2626", linestyle="--", linewidth=0.9, alpha=0.75, label="80% ref")
@@ -503,8 +514,12 @@ def plot_read_qc(metrics, out_png, dpi=200, also_pdf=False):
     axes[1].set_yticks([0, 20, 40, 60, 80, 100])
     axes[1].set_title("Base Quality (Post-Trim)")
     axes[1].set_ylabel("Bases (%)")
-    axes[1].set_xticks(x)
-    axes[1].set_xticklabels(samples, rotation=35, ha="right", fontsize=8.5)
+    if large_n:
+        axes[1].set_xticks([])
+        axes[1].set_xlabel(f"Samples (n={len(samples)})")
+    else:
+        axes[1].set_xticks(x)
+        axes[1].set_xticklabels(samples, rotation=35, ha="right", fontsize=8.5)
     axes[1].legend(frameon=True, facecolor="white", edgecolor="#E2E8F0", fontsize=7.5, loc="upper center", ncol=3)
     _style_ax(axes[1])
 
@@ -516,8 +531,12 @@ def plot_read_qc(metrics, out_png, dpi=200, also_pdf=False):
     axes[2].set_ylim(0, max(gc + dup + [50]) * 1.24)
     axes[2].set_title("GC Content & Duplication")
     axes[2].set_ylabel("Percentage (%)")
-    axes[2].set_xticks(x)
-    axes[2].set_xticklabels(samples, rotation=35, ha="right", fontsize=8.5)
+    if large_n:
+        axes[2].set_xticks([])
+        axes[2].set_xlabel(f"Samples (n={len(samples)})")
+    else:
+        axes[2].set_xticks(x)
+        axes[2].set_xticklabels(samples, rotation=35, ha="right", fontsize=8.5)
     axes[2].legend(frameon=True, facecolor="white", edgecolor="#E2E8F0", fontsize=7.5, loc="upper center", ncol=2)
     _style_ax(axes[2])
 
@@ -570,19 +589,38 @@ def plot_filtering_funnel(metrics, out_png, dpi=200, also_pdf=False):
     _style_ax(ax1, grid_axis="x")
 
     # Panel 2: Per-sample final CNV burden (DEL vs DUP)
-    samples = [r["sample"] for r in funnel]
-    dels = [r["final_del"] for r in funnel]
-    dups = [r["final_dup"] for r in funnel]
-    x = np.arange(len(samples))
-    ax2.bar(x, dels, color=COLORS["DEL"], width=0.6, label="Deletion (DEL)")
-    ax2.bar(x, dups, bottom=dels, color=COLORS["DUP"], width=0.6, label="Duplication (DUP)")
+    large_n = len(funnel) > 25
+    ordered = sorted(funnel, key=lambda r: r["final_del"] + r["final_dup"], reverse=True) if large_n else funnel
+    samples = [r["sample"] for r in ordered]
+    dels = [r["final_del"] for r in ordered]
+    dups = [r["final_dup"] for r in ordered]
     totals = [a + b for a, b in zip(dels, dups)]
+    x = np.arange(len(samples))
+    bw = 0.88 if large_n else 0.6
+    ax2.bar(x, dels, color=COLORS["DEL"], width=bw, label="Deletion (DEL)")
+    ax2.bar(x, dups, bottom=dels, color=COLORS["DUP"], width=bw, label="Duplication (DUP)")
     max_t = max(totals) if totals else 1
-    for xi, t in zip(x, totals):
-        ax2.text(xi, t + max_t * 0.02, f"{t:,}", ha="center", va="bottom", fontsize=8.5, fontweight="bold")
-    ax2.set_ylim(0, max_t * 1.15 + 1)
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(samples, rotation=35, ha="right", fontsize=8.5)
+    if large_n:
+        med_t = float(np.median(totals)) if totals else 0.0
+        ax2.axhline(med_t, color="#0F172A", linestyle="--", linewidth=0.9, alpha=0.7, label=f"Median ({med_t:.0f})")
+        # Annotate top 5 highest-burden samples
+        for xi in range(min(5, len(samples))):
+            ax2.annotate(
+                f"{samples[xi]} ({totals[xi]:,})",
+                xy=(xi, totals[xi]),
+                xytext=(xi + len(samples) * 0.05 + xi * len(samples) * 0.025, totals[xi] * (1.03 - xi * 0.03)),
+                fontsize=7.3,
+                color="#1E293B",
+                arrowprops={"arrowstyle": "-", "color": "#64748B", "lw": 0.6},
+            )
+        ax2.set_xticks([])
+        ax2.set_xlabel(f"Samples ranked by CNV burden (n = {len(samples)})")
+    else:
+        for xi, t in zip(x, totals):
+            ax2.text(xi, t + max_t * 0.02, f"{t:,}", ha="center", va="bottom", fontsize=8.5, fontweight="bold")
+        ax2.set_xticks(x)
+        ax2.set_xticklabels(samples, rotation=35, ha="right", fontsize=8.5)
+    ax2.set_ylim(0, max_t * 1.18 + 1)
     ax2.set_ylabel("Final High-Confidence CNVs")
     ax2.set_title("Per-Sample Final CNV Burden")
     ax2.legend(frameon=False, fontsize=8.5)
@@ -856,7 +894,8 @@ def plot_genome_landscape(all_df, metrics, out_png, dpi=200, also_pdf=False):
                 zorder=7,
             )
 
-    y_lim = max(n_samples, max(float(dup_cnt.max()), float(abs(del_cnt.min()))) * 1.25, 2.0)
+    peak_cnt = max(float(dup_cnt.max()), float(abs(del_cnt.min())), 1.0)
+    y_lim = max(peak_cnt * 1.28, 2.0)
     ax.set_ylim(-y_lim, y_lim)
     ax.set_xlim(0, total_len)
     ax.set_xticks(chrom_mids)
@@ -866,7 +905,7 @@ def plot_genome_landscape(all_df, metrics, out_png, dpi=200, also_pdf=False):
     ax.set_yticklabels([str(int(abs(t))) for t in yticks], fontsize=8.5)
     ax.set_ylabel("Samples Carrying CNV")
     ax.set_xlabel("Chromosome")
-    ax.set_title(f"Genome-Wide Cohort CNV Landscape (n = {n_samples} samples)")
+    ax.set_title(f"Genome-Wide Cohort CNV Landscape (n = {n_samples} samples, peak bin = {int(peak_cnt)} carriers / {100.0 * peak_cnt / n_samples:.1f}%)")
     ax.legend(frameon=False, fontsize=8.5, loc="upper right", ncol=2)
     _style_ax(ax, grid_axis="y")
 
@@ -961,42 +1000,45 @@ def plot_phenotype_burden(metrics, out_png, dpi=200, also_pdf=False):
     if not pheno_summary or not samples:
         return None
 
-    group_col = pheno_summary[0]["group_col"]
-    groups = [p["group"] for p in pheno_summary]
+    pheno_sorted = sorted(pheno_summary, key=lambda p: p["n_samples"], reverse=True)
+    group_col = pheno_sorted[0]["group_col"]
+    groups = [p["group"] for p in pheno_sorted]
     gx = np.arange(len(groups))
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(max(9.5, len(groups) * 2.2 + 3), 4.0))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(max(10.5, len(groups) * 1.55 + 3.0), 4.4))
 
-    # Panel 1: CNV count by group (box/bar + jittered sample dots)
+    # Panel 1: CNV count by group (median bar + jittered sample dots)
     grp_cnvs = [[s["total_cnvs"] for s in samples if (s.get(group_col, "") or "Unassigned") == g] for g in groups]
     grp_mbs = [[s["total_mb_altered"] for s in samples if (s.get(group_col, "") or "Unassigned") == g] for g in groups]
+    rot = 25 if len(groups) >= 5 else 0
+    ha = "right" if rot else "center"
 
-    means_cnv = [float(np.mean(v)) if v else 0.0 for v in grp_cnvs]
-    ax1.bar(gx, means_cnv, width=0.52, color="#DBEAFE", edgecolor="#2563EB", linewidth=1.1, label="Group Mean")
+    med_cnv = [float(np.median(v)) if v else 0.0 for v in grp_cnvs]
+    ax1.bar(gx, med_cnv, width=0.55, color="#DBEAFE", edgecolor="#2563EB", linewidth=1.1, label="Group Median")
     rng = np.random.default_rng(42)
     for i, vals in enumerate(grp_cnvs):
-        jitter = rng.uniform(-0.12, 0.12, size=len(vals))
-        ax1.scatter(np.full(len(vals), i) + jitter, vals, color="#1E40AF", s=42, zorder=4)
+        jitter = rng.uniform(-0.18, 0.18, size=len(vals))
+        ax1.scatter(np.full(len(vals), i) + jitter, vals, color="#1E40AF", s=24 if len(vals) > 15 else 38, alpha=0.72, edgecolors="white", linewidths=0.3, zorder=4)
     max_cnv_y = max([v for grp in grp_cnvs for v in grp] + [1])
-    ax1.set_ylim(0, max_cnv_y * 1.14)
+    ax1.set_ylim(0, max_cnv_y * 1.15)
     ax1.set_xticks(gx)
-    ax1.set_xticklabels([f"{g}\n(n={len(v)})" for g, v in zip(groups, grp_cnvs)], fontsize=8.5)
+    ax1.set_xticklabels([f"{g}\n(n={len(v)})" for g, v in zip(groups, grp_cnvs)], fontsize=8.5, rotation=rot, ha=ha)
     ax1.set_ylabel("Final CNVs per Sample")
-    ax1.set_title(f"CNV Count by {group_col}")
+    ax1.set_title(f"CNV Count by {group_col} (bar = median)")
     _style_ax(ax1)
 
     # Panel 2: Total Mb altered by group
-    means_mb = [float(np.mean(v)) if v else 0.0 for v in grp_mbs]
-    ax2.bar(gx, means_mb, width=0.52, color="#FEE2E2", edgecolor="#DC2626", linewidth=1.1, label="Group Mean")
+    med_mb = [float(np.median(v)) if v else 0.0 for v in grp_mbs]
+    ax2.bar(gx, med_mb, width=0.55, color="#FEE2E2", edgecolor="#DC2626", linewidth=1.1, label="Group Median")
     for i, vals in enumerate(grp_mbs):
-        jitter = rng.uniform(-0.12, 0.12, size=len(vals))
-        ax2.scatter(np.full(len(vals), i) + jitter, vals, color="#991B1B", s=42, zorder=4)
+        jitter = rng.uniform(-0.18, 0.18, size=len(vals))
+        ax2.scatter(np.full(len(vals), i) + jitter, vals, color="#991B1B", s=24 if len(vals) > 15 else 38, alpha=0.72, edgecolors="white", linewidths=0.3, zorder=4)
     max_mb_y = max([v for grp in grp_mbs for v in grp] + [1])
-    ax2.set_ylim(0, max_mb_y * 1.14)
+    ax2.set_ylim(0, max_mb_y * 1.15)
     ax2.set_xticks(gx)
-    ax2.set_xticklabels([f"{g}\n(n={len(v)})" for g, v in zip(groups, grp_mbs)], fontsize=8.5)
+    ax2.set_xticklabels([f"{g}\n(n={len(v)})" for g, v in zip(groups, grp_mbs)], fontsize=8.5, rotation=rot, ha=ha)
     ax2.set_ylabel("Total Genome Altered (Mb)")
-    ax2.set_title(f"CNV Span (Mb) by {group_col}")
+    ax2.set_title(f"CNV Span (Mb) by {group_col} (bar = median)")
     _style_ax(ax2)
 
     fig.tight_layout()
@@ -1027,19 +1069,24 @@ def plot_recurrent_heatmap(metrics, out_png, dpi=200, also_pdf=False):
     cmap = ListedColormap(["#1E3A8A", "#60A5FA", "#F8FAFC", "#FDBA74", "#EF4444", "#991B1B"])
     norm = BoundaryNorm([-0.5, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5], cmap.N)
 
-    fig_w = max(8.5, len(samples) * 0.55 + 4.5)
+    fig_w = 13.0 if len(samples) > 35 else max(8.5, len(samples) * 0.55 + 4.5)
     fig_h = max(4.0, len(rec) * 0.34 + 1.6)
     fig, ax = plt.subplots(figsize=(fig_w, fig_h))
     im = ax.imshow(mat, aspect="auto", cmap=cmap, norm=norm)
 
-    ax.set_xticks(range(len(samples)))
-    ax.set_xticklabels(samples, rotation=40, ha="right", fontsize=8.5)
+    if len(samples) > 35:
+        ax.set_xticks([])
+        ax.set_xlabel(f"Cohort Samples (n = {len(samples)})")
+    else:
+        ax.set_xticks(range(len(samples)))
+        ax.set_xticklabels(samples, rotation=40, ha="right", fontsize=8.5)
     ax.set_yticks(range(len(rec)))
     ax.set_yticklabels(ylabels, fontsize=8)
     ax.set_title(f"Top Recurrent CNVs Across Cohort (showing {len(rec)} loci)")
 
     # Subtle cell gridlines
-    ax.set_xticks(np.arange(-0.5, len(samples), 1), minor=True)
+    if len(samples) <= 35:
+        ax.set_xticks(np.arange(-0.5, len(samples), 1), minor=True)
     ax.set_yticks(np.arange(-0.5, len(rec), 1), minor=True)
     ax.grid(which="minor", color="#CBD5E1", linewidth=0.5)
     ax.tick_params(which="minor", length=0)
@@ -1341,7 +1388,8 @@ def plot_recurrent_regional(
 
     ax_rd.set_ylim(-0.15, ymax)
     ax_rd.set_ylabel("Norm. Depth (Est. CN)")
-    ax_rd.legend(frameon=True, facecolor="white", edgecolor="#E2E8F0", fontsize=7.5, loc="upper right", ncol=3)
+    if plotted_any:
+        ax_rd.legend(frameon=True, facecolor="white", edgecolor="#E2E8F0", fontsize=7.5, loc="upper right", ncol=3)
     gene_str = str(rec_row.get("dosageGene", ""))
     ax_rd.set_title(
         f"Recurrent {cnv_type}  |  {chrom}:{cnv_start:,}-{cnv_end:,} ({_fmt_bp(size_bp)})  |  "
@@ -1363,8 +1411,98 @@ def plot_recurrent_regional(
 
 
 # =============================================================================
-# Main Orchestration
+# Main Orchestration (with multiprocessing for large cohorts)
 # =============================================================================
+
+_WORKER_CTX = {}
+
+
+def _render_sample_batch(sample_batch):
+    """Worker routine rendering karyograms and regional plots for a subset of samples."""
+    ctx = _WORKER_CTX
+    workdir = ctx["workdir"]
+    figures_dir = ctx["figures_dir"]
+    metrics = ctx["metrics"]
+    all_df = ctx["all_df"]
+    control_name = ctx["control_name"]
+    chrom_len_map = ctx["chrom_len_map"]
+    gene_annotator = ctx["gene_annotator"]
+    is_human = ctx["is_human"]
+    include_baf = ctx["include_baf"]
+    top_n_plots = ctx["top_n_plots"]
+    dpi = ctx["dpi"]
+    also_pdf = ctx["also_pdf"]
+    gatk_snp = ctx["gatk_snp"]
+    bin_size = int(metrics["run_info"].get("bin_size", 1200))
+
+    bam_reader = BamDepthReader(workdir)
+    vcf_reader = VcfBafReader(workdir, gatk_snp=gatk_snp, bin_size=bin_size)
+    karyos = {}
+    regional = {}
+    try:
+        for sample in sample_batch:
+            sdf = all_df[all_df["sample"] == sample].copy() if not all_df.empty else pd.DataFrame()
+            k_png = os.path.join(figures_dir, "karyograms", f"{sample}_karyogram.png")
+            pk = plot_sample_karyogram(sample, sdf, metrics, k_png, dpi=dpi, also_pdf=also_pdf)
+            if pk:
+                karyos[sample] = os.path.relpath(pk, figures_dir)
+
+            reg_items = []
+            if top_n_plots > 0 and not sdf.empty:
+                top_df = sdf.sort_values(
+                    by=["overall_score", "toolNum", "size_bp"],
+                    ascending=[False, False, False],
+                ).head(top_n_plots)
+                for rank_i, (_, row) in enumerate(top_df.iterrows(), start=1):
+                    chrom = str(row["chrom"])
+                    start, end, cn = int(row["start"]), int(row["end"]), int(row["cn"])
+                    cnv_type = str(row["cnv_type"])
+                    fname = f"{chrom}_{start}_{end}_{cnv_type}.png"
+                    r_png = os.path.join(figures_dir, "regional", sample, fname)
+                    plot_regional_cnv(
+                        row=row,
+                        control_name=control_name,
+                        bam_reader=bam_reader,
+                        vcf_reader=vcf_reader,
+                        gene_annotator=gene_annotator,
+                        chrom_len_map=chrom_len_map,
+                        include_baf=include_baf,
+                        is_human=is_human,
+                        out_png=r_png,
+                        dpi=dpi,
+                        also_pdf=also_pdf,
+                    )
+                    rel_path = os.path.relpath(r_png, figures_dir)
+                    cnv_key = f"{sample}|{chrom}|{start}|{end}|{cn}"
+                    samplot_rel = None
+                    sp_path = os.path.join(workdir, "res", "report", "samplot", sample, fname)
+                    if os.path.isfile(sp_path):
+                        samplot_rel = os.path.relpath(sp_path, os.path.join(workdir, "res", "report"))
+                    reg_items.append({
+                        "key": cnv_key,
+                        "rank": rank_i,
+                        "sample": sample,
+                        "chrom": chrom,
+                        "start": start,
+                        "end": end,
+                        "size_bp": end - start,
+                        "cn": cn,
+                        "cnv_type": cnv_type,
+                        "tools": str(row.get("tools", "")),
+                        "toolNum": int(row.get("toolNum", 0)),
+                        "pathogenicity": str(row.get("pathogenicity", "N/A")),
+                        "priority": str(row.get("priority", "")),
+                        "overall_score": float(row.get("overall_score", 0.0)),
+                        "dosageGene": str(row.get("dosageGene", "")),
+                        "image": rel_path,
+                        "samplot_image": samplot_rel,
+                    })
+            if reg_items:
+                regional[sample] = reg_items
+    finally:
+        bam_reader.close()
+    return karyos, regional
+
 
 def generate_all_figures(
     workdir,
@@ -1378,6 +1516,7 @@ def generate_all_figures(
     plot_format="png",
     include_baf=True,
     gatk_snp=False,
+    threads=4,
 ):
     os.makedirs(figures_dir, exist_ok=True)
     with open(metrics_json, "r") as f:
@@ -1408,7 +1547,7 @@ def generate_all_figures(
     manifest = {
         "summary": {},
         "karyograms": {},
-        "regional": defaultdict(list),
+        "regional": {},
         "regional_by_key": {},
         "recurrent_regional": [],
     }
@@ -1442,103 +1581,92 @@ def generate_all_figures(
     if p_rec_hm:
         manifest["summary"]["recurrent_heatmap"] = os.path.relpath(p_rec_hm, figures_dir)
 
-    # 2. Per-sample karyograms & regional evidence plots
-    bam_reader = BamDepthReader(workdir)
-    vcf_reader = VcfBafReader(workdir, gatk_snp=gatk_snp, bin_size=int(run_info.get("bin_size", 1200)))
+    # 2. Per-sample karyograms & regional evidence plots (parallelized across samples)
     gene_annotator = GeneAnnotator(abs_path, genome_build=run_info.get("genome_build", "hg38"), is_human=is_human)
+    _WORKER_CTX.clear()
+    _WORKER_CTX.update({
+        "workdir": workdir,
+        "figures_dir": figures_dir,
+        "metrics": metrics,
+        "all_df": all_df,
+        "control_name": control_name,
+        "chrom_len_map": chrom_len_map,
+        "gene_annotator": gene_annotator,
+        "is_human": is_human,
+        "include_baf": include_baf,
+        "top_n_plots": top_n_plots,
+        "dpi": dpi,
+        "also_pdf": also_pdf,
+        "gatk_snp": gatk_snp,
+    })
 
-    try:
-        for sample in run_info["samples"]:
-            sdf = all_df[all_df["sample"] == sample].copy() if not all_df.empty else pd.DataFrame()
-            k_png = os.path.join(figures_dir, "karyograms", f"{sample}_karyogram.png")
-            pk = plot_sample_karyogram(sample, sdf, metrics, k_png, dpi=dpi, also_pdf=also_pdf)
-            if pk:
-                manifest["karyograms"][sample] = os.path.relpath(pk, figures_dir)
+    samples_list = list(run_info["samples"])
+    n_workers = max(1, min(int(threads), len(samples_list)))
+    os.makedirs(os.path.join(figures_dir, "karyograms"), exist_ok=True)
+    os.makedirs(os.path.join(figures_dir, "regional"), exist_ok=True)
 
-            if top_n_plots > 0 and not sdf.empty:
-                top_df = sdf.sort_values(by=["overall_score", "toolNum", "size_bp"], ascending=[False, False, False]).head(top_n_plots)
-                for rank_i, (_, row) in enumerate(top_df.iterrows(), start=1):
-                    chrom = str(row["chrom"])
-                    start, end, cn = int(row["start"]), int(row["end"]), int(row["cn"])
-                    cnv_type = str(row["cnv_type"])
-                    fname = f"{chrom}_{start}_{end}_{cnv_type}.png"
-                    r_png = os.path.join(figures_dir, "regional", sample, fname)
-                    plot_regional_cnv(
-                        row=row,
-                        control_name=control_name,
-                        bam_reader=bam_reader,
-                        vcf_reader=vcf_reader,
-                        gene_annotator=gene_annotator,
-                        chrom_len_map=chrom_len_map,
-                        include_baf=include_baf,
-                        is_human=is_human,
-                        out_png=r_png,
-                        dpi=dpi,
-                        also_pdf=also_pdf,
-                    )
-                    rel_path = os.path.relpath(r_png, figures_dir)
-                    cnv_key = f"{sample}|{chrom}|{start}|{end}|{cn}"
-                    # Check if optional samplot PNG exists
-                    samplot_rel = None
-                    sp_path = os.path.join(workdir, "res", "report", "samplot", sample, fname)
-                    if os.path.isfile(sp_path):
-                        samplot_rel = os.path.relpath(sp_path, os.path.join(workdir, "res", "report"))
-                    rec_meta = {
-                        "key": cnv_key,
-                        "rank": rank_i,
-                        "sample": sample,
-                        "chrom": chrom,
-                        "start": start,
-                        "end": end,
-                        "size_bp": end - start,
-                        "cn": cn,
-                        "cnv_type": cnv_type,
-                        "tools": str(row.get("tools", "")),
-                        "toolNum": int(row.get("toolNum", 0)),
-                        "pathogenicity": str(row.get("pathogenicity", "N/A")),
-                        "priority": str(row.get("priority", "")),
-                        "overall_score": float(row.get("overall_score", 0.0)),
-                        "dosageGene": str(row.get("dosageGene", "")),
-                        "image": rel_path,
-                        "samplot_image": samplot_rel,
-                    }
-                    manifest["regional"][sample].append(rec_meta)
-                    manifest["regional_by_key"][cnv_key] = rec_meta
+    karyo_all = {}
+    reg_all = {}
+    if n_workers <= 1 or len(samples_list) <= 2:
+        k_part, r_part = _render_sample_batch(samples_list)
+        karyo_all.update(k_part)
+        reg_all.update(r_part)
+    else:
+        # Partition samples into balanced chunks across worker processes
+        chunks = [samples_list[i::n_workers] for i in range(n_workers)]
+        chunks = [c for c in chunks if c]
+        with ProcessPoolExecutor(max_workers=len(chunks)) as pool:
+            futures = [pool.submit(_render_sample_batch, ch) for ch in chunks]
+            for fut in as_completed(futures):
+                k_part, r_part = fut.result()
+                karyo_all.update(k_part)
+                reg_all.update(r_part)
 
-        # 3. Recurrent regional overlays
-        rec_cnvs = metrics.get("recurrent_cnvs", [])[:top_n_recurrent]
-        for r_item in rec_cnvs:
-            chrom, start, end, cnv_type = r_item["chrom"], int(r_item["start"]), int(r_item["end"]), r_item["cnv_type"]
-            fname = f"{chrom}_{start}_{end}_{cnv_type}.png"
-            out_r = os.path.join(figures_dir, "regional", "recurrent", fname)
-            plot_recurrent_regional(
-                rec_row=r_item,
-                control_name=control_name,
-                bam_reader=bam_reader,
-                gene_annotator=gene_annotator,
-                chrom_len_map=chrom_len_map,
-                is_human=is_human,
-                out_png=out_r,
-                dpi=dpi,
-                also_pdf=also_pdf,
-            )
-            manifest["recurrent_regional"].append({
-                "chrom": chrom,
-                "start": start,
-                "end": end,
-                "size_bp": end - start,
-                "cn": int(r_item["cn"]),
-                "cnv_type": cnv_type,
-                "sampleNum": int(r_item["sampleNum"]),
-                "samples": r_item["samples"],
-                "pathogenicity": r_item.get("pathogenicity", ""),
-                "dosageGene": r_item.get("dosageGene", ""),
-                "image": os.path.relpath(out_r, figures_dir),
-            })
-    finally:
-        bam_reader.close()
+    # Preserve canonical sample ordering in manifest
+    for s in samples_list:
+        if s in karyo_all:
+            manifest["karyograms"][s] = karyo_all[s]
+        if s in reg_all:
+            manifest["regional"][s] = reg_all[s]
+            for rec_meta in reg_all[s]:
+                manifest["regional_by_key"][rec_meta["key"]] = rec_meta
 
-    manifest["regional"] = dict(manifest["regional"])
+    # 3. Recurrent regional overlays
+    rec_cnvs = metrics.get("recurrent_cnvs", [])[:top_n_recurrent]
+    if rec_cnvs:
+        bam_reader = BamDepthReader(workdir)
+        try:
+            for r_item in rec_cnvs:
+                chrom, start, end, cnv_type = r_item["chrom"], int(r_item["start"]), int(r_item["end"]), r_item["cnv_type"]
+                fname = f"{chrom}_{start}_{end}_{cnv_type}.png"
+                out_r = os.path.join(figures_dir, "regional", "recurrent", fname)
+                plot_recurrent_regional(
+                    rec_row=r_item,
+                    control_name=control_name,
+                    bam_reader=bam_reader,
+                    gene_annotator=gene_annotator,
+                    chrom_len_map=chrom_len_map,
+                    is_human=is_human,
+                    out_png=out_r,
+                    dpi=dpi,
+                    also_pdf=also_pdf,
+                )
+                manifest["recurrent_regional"].append({
+                    "chrom": chrom,
+                    "start": start,
+                    "end": end,
+                    "size_bp": end - start,
+                    "cn": int(r_item["cn"]),
+                    "cnv_type": cnv_type,
+                    "sampleNum": int(r_item["sampleNum"]),
+                    "samples": r_item["samples"],
+                    "pathogenicity": r_item.get("pathogenicity", ""),
+                    "dosageGene": r_item.get("dosageGene", ""),
+                    "image": os.path.relpath(out_r, figures_dir),
+                })
+        finally:
+            bam_reader.close()
+
     manifest_path = os.path.join(figures_dir, "figures_manifest.json")
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=2)
@@ -1558,6 +1686,7 @@ def _main_cli():
     parser.add_argument("--plot-format", default="png", choices=["png", "pdf"])
     parser.add_argument("--no-baf", action="store_true")
     parser.add_argument("--gatk-snp", action="store_true")
+    parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
 
     generate_all_figures(
@@ -1572,6 +1701,7 @@ def _main_cli():
         plot_format=args.plot_format,
         include_baf=not args.no_baf,
         gatk_snp=args.gatk_snp,
+        threads=args.threads,
     )
 
 
@@ -1591,6 +1721,7 @@ if __name__ == "__main__":
             plot_format=str(p.plot_format),
             include_baf=bool(p.include_baf),
             gatk_snp=bool(p.gatk_snp),
+            threads=int(getattr(sm, "threads", 4)),
         )
     else:
         _main_cli()
