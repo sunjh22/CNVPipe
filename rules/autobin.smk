@@ -13,14 +13,14 @@ checkpoint autobinBydepth:
     output:
         "logs/autobin/binsize.txt",
     params:
-        access = config['data']['access'],
+        access = ("-g " + config['data']['access'] if config['data'].get('access') else ""),
         absPath = config['params']['absPath'],
     log:
         "logs/autobin/estimateBinSize.log"
     conda:
         "../envs/cnvkit.yaml"
     shell:
-        "{params.absPath}/scripts/autobin.py {input.bam} -g {params.access} -l {log} -o {output}"
+        "PYTHONNOUSERSITE=1 python {params.absPath}/scripts/autobin.py {input.bam} {params.access} -l {log} -o {output}"
 
 if os.path.isfile("logs/autobin/binsize.txt"):
     with open("logs/autobin/binsize.txt", 'r') as f:

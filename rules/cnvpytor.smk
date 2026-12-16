@@ -37,9 +37,10 @@ rule cnvpytor_call:
     conda:
         "../envs/cnvpytor.yaml"
     shell:
-        "(cnvpytor -root {output.pytor} -j {threads} {params.chroms} -rd {input.bam}; \n"
-        "cnvpytor -root {output.pytor} -j {threads} -his {params.binSize}; \n"
-        "cnvpytor -root {output.pytor} -j {threads} -partition {params.binSize}; \n"
+        "(rm -f {output.pytor} && "
+        "cnvpytor -root {output.pytor} -j {threads} {params.chroms} -rd {input.bam} && "
+        "cnvpytor -root {output.pytor} -j {threads} -his {params.binSize} && "
+        "cnvpytor -root {output.pytor} -j {threads} -partition {params.binSize} && "
         "cnvpytor -root {output.pytor} -j {threads} -call {params.binSize} > {output.call}) > {log} 2>&1"
 
 

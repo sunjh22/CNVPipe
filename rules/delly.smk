@@ -9,7 +9,7 @@
 # Delly by default divide genome into 10kb-mappable bins, but we can set window size by `-i`.
 # Depending on different species, use different Delly calling mode.
 if config['params']['species']=='human':
-    if config['params']['delly']['complex-mode']:
+    if config['params'].get('delly', {}).get('complex-mode', False):
         rule delly_call_sv_human:
             input:
                 "mapped/{sample}.bam.bai",
@@ -18,7 +18,7 @@ if config['params']['species']=='human':
                 "temp/delly/{sample}.sv.bcf",
             params:
                 ref = config['data']['genome'],
-                exclude = ("-x " + config['data']['smoove-exclude'] if config['data']['smoove-exclude'] else ""),
+                exclude = ("-x " + config['data']['smoove-exclude'] if config['data'].get('smoove-exclude') else ""),
             log:
                 "logs/delly/{sample}.callsv.log"
             benchmark:
@@ -40,7 +40,7 @@ if config['params']['species']=='human':
             params:
                 window = config['params']['binSize'],
                 ref = config['data']['genome'],
-                maptrack = config['data']['delly-map'],
+                maptrack = config['data'].get('delly-map', ''),
             log:
                 "logs/delly/{sample}.callcnv.log"
             benchmark:
@@ -61,7 +61,7 @@ if config['params']['species']=='human':
             params:
                 window = config['params']['binSize'],
                 ref = config['data']['genome'],
-                maptrack = config['data']['delly-map'],
+                maptrack = config['data'].get('delly-map', ''),
             log:
                 "logs/delly/{sample}.callcnv.log"
             benchmark:
@@ -82,7 +82,8 @@ if config['params']['species']=='human':
             "../envs/delly.yaml"
         shell:
             "bcftools query -f '%FILTER\t%CHROM\t%POS\t%INFO/END[\t%CN]\t%QUAL\n' {input} | "
-            "grep 'PASS' | cut -f 2- | awk '$4 !=2 {{print$0}}' > {output}"
+            "awk -F'\t' -v OFS='\t' '$1==\"PASS\" && $4 ~ /^[0-9]+$/ && $4 > $3 && "
+            "$5 ~ /^[0-9]+$/ && $5 != 2 {{print $2,$3,$4,$5,$6}}' > {output}"
     
     rule delly_convert:
         input:
@@ -101,7 +102,7 @@ else:
             "temp/delly/call/{sample}.sv.bcf",
         params:
             ref = config['data']['genome'],
-            exclude = ("-x " + config['data']['smoove-exclude'] if config['data']['smoove-exclude'] else ""),
+            exclude = ("-x " + config['data']['smoove-exclude'] if config['data'].get('smoove-exclude') else ""),
         log:
             "logs/delly/{sample}.callsv.log"
         benchmark:
@@ -127,13 +128,14 @@ else:
     # Genotype
     rule delly_genotype:
         input:
+            "mapped/{sample}.bam.bai",
             bam = "mapped/{sample}.bam",
             merged = "temp/delly/mergedSites.sv.bcf",
         output:
             "temp/delly/genotype/{sample}.geno.sv.bcf",
         params:
             ref = config['data']['genome'],
-            exclude = ("-x " + config['data']['smoove-exclude'] if config['data']['smoove-exclude'] else ""),
+            exclude = ("-x " + config['data']['smoove-exclude'] if config['data'].get('smoove-exclude') else ""),
         log:
             "logs/delly/{sample}.genotype.log"
         conda:
@@ -153,8 +155,10 @@ else:
         conda:
             "../envs/delly.yaml"
         shell:
-            "bcftools merge --threads {threads} -m id -O b -o {output} {input} > {log} 2>&1; "
-            "bcftools index {output}"
+            "(if [ $(echo {input} | wc -w) -eq 1 ]; then "
+            "bcftools view -O b -o {output} {input}; "
+            "else bcftools merge --threads {threads} -m id -O b -o {output} {input}; fi "
+            "&& bcftools index {output}) > {log} 2>&1"
     
     # Filter calls
     rule delly_filter:
@@ -163,7 +167,7 @@ else:
         output:
             "temp/delly/germline.bcf"
         log:
-            "logs/delly/filter"
+            "logs/delly/filter.log"
         conda:
             "../envs/delly.yaml"
         shell:
@@ -191,8 +195,8 @@ else:
             "../envs/delly.yaml"
         shell:
             "bcftools query -f '[%FT]\t%CHROM\t%POS\t%INFO/END\t%INFO/SVTYPE[\t%RDCN]\n' {input} | "
-            "grep 'PASS' | egrep 'DEL|DUP' | cut -f 2- | awk '$4 == \"DEL\" && $5 < 2 {{print$0}} "
-            "$4 == \"DUP\" && $5 > 2 {{print$0}}' | cut -f 1,2,3,5 > {output}"
+            "awk -F'\t' -v OFS='\t' '$1==\"PASS\" && $4 ~ /^[0-9]+$/ && $4 > $3 && $6 ~ /^[0-9]+$/ && "
+            "(($5==\"DEL\" && $6 < 2) || ($5==\"DUP\" && $6 > 2)) {{print $2,$3,$4,$6}}' > {output}"
             
     rule delly_convert:
         input:

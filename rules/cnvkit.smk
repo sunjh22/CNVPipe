@@ -17,7 +17,7 @@ rule cnvkit_batch:
         config['params']['cnvkit']['threads']
     params:
         ref = config['data']['genome'],
-        access = "--access " + config['data']['access'] if config['data']['access'] else "",
+        access = "--access " + config['data']['access'] if config['data'].get('access') else "",
         outdir = "temp/cnvkit",
         binSize = config['params']['binSize'],
     log:

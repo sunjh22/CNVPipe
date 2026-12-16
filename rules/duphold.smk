@@ -12,7 +12,7 @@ rule convert_bed2vcf:
     params:
         absPath = config['params']['absPath']
     shell:
-        "python {params.absPath}/scripts/bed2vcf.py {input.bed} {input.fai} {output}"
+        "python3 {params.absPath}/scripts/bed2vcf.py {input.bed} {input.fai} {output}"
 
 # Calculate DHFFC and DHBFC for CNV region by duphold
 rule duphold_score:
@@ -32,7 +32,7 @@ rule duphold_score:
     conda:
         "../envs/smoove.yaml"
     shell:
-        "duphold -t {threads} -v {input.vcf} -b {input.bam} -f {params.genome} -o {output}"
+        "duphold -t {threads} -v {input.vcf} -b {input.bam} -f {params.genome} -o {output} > {log} 2>&1"
 
 rule duphold_extract:
     input:

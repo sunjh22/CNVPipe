@@ -44,7 +44,24 @@ cnvs <- cnvs(results)
 
 # Function to format cn.mops result GRanges to bed-like data.frame.
 granges_to_bed <- function(gr) {
-    bed <- data.frame(chrom = as.character(seqnames(gr)), chromStart = start(ranges(gr)), chromEnd = end(ranges(gr)), copyNumber = sub("^CN", "", gr$CN), median = gr$median)
+    if (length(gr) == 0) {
+        return(data.frame(
+            chrom = character(0),
+            chromStart = integer(0),
+            chromEnd = integer(0),
+            copyNumber = character(0),
+            median = numeric(0),
+            stringsAsFactors = FALSE
+        ))
+    }
+    bed <- data.frame(
+        chrom = as.character(seqnames(gr)),
+        chromStart = start(ranges(gr)),
+        chromEnd = end(ranges(gr)),
+        copyNumber = sub("^CN", "", gr$CN),
+        median = gr$median,
+        stringsAsFactors = FALSE
+    )
     return(bed)
 }
 
@@ -55,10 +72,14 @@ write_bed <- function(bed, file_name) {
 
 # Function to write a particular sample in cn.mops result GRanges to bed file.
 write_sample_cnvs <- function(sample_name, cnv_results) {
-    sample_cnvs <- cnv_results[cnv_results$sampleName == sample_name]
+    if (length(cnv_results) == 0) {
+        sample_cnvs <- cnv_results
+    } else {
+        sample_cnvs <- cnv_results[cnv_results$sampleName == sample_name]
+    }
     bed <- granges_to_bed(sample_cnvs)
-    file_name <- sub(".bam$", ".temp.bed", sample_name)
-    path <- paste0(result_dir, file_name)
+    file_name <- sub("\\.bam$", ".temp.bed", sample_name)
+    path <- file.path(result_dir, file_name)
     write_bed(bed, path)
 }
 

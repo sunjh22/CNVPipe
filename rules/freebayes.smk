@@ -7,6 +7,7 @@
 rule freebayes_call:
     input:
         "mapped/{sample}.bam.bai",
+        fai = config['data']['genome'] + ".fai",
         ref = config['data']['genome'],
         bam = "mapped/{sample}.bam",
     output:
@@ -32,7 +33,7 @@ rule freebayes_filter:
         "../envs/freebayes.yaml"
     shell:
         "(bcftools filter -O v -o {output.filtered} -s LOWQUAL "
-        "-e 'QUAL<10 || FMT/DP <5' --SnpGap 5 --set-GTs . {input};"
+        "-e 'QUAL<10 || FMT/DP <5' --SnpGap 5 --set-GTs . {input} && "
         "bcftools view -v snps {output.filtered} > {output.snp}) > {log} 2>&1"
     
 localrules: all_freebayes

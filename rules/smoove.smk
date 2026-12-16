@@ -12,8 +12,8 @@ rule smoove_call:
         "temp/smoove/{sample}-smoove.genotyped.vcf.gz",
     params:
         outdir = "temp/smoove/",
-        exclude = ("--exclude " + config['data']['smoove-exclude'] 
-                    if config['data']['smoove-exclude'] else ""),
+        exclude = ("--exclude " + config['data']['smoove-exclude']
+                    if config['data'].get('smoove-exclude') else ""),
         ref = config['data']['genome'],
     log:
         "logs/smoove/{sample}.call.log"
@@ -22,8 +22,7 @@ rule smoove_call:
     conda:
         "../envs/smoove.yaml"
     shell:
-        "mkdir -p temp/smoove; "
-        "touch {output}; "
+        "mkdir -p temp/smoove && "
         "(smoove call --outdir temp/smoove {params.exclude} "
         "--name {wildcards.sample} --fasta {params.ref} -p 1 --genotype {input.bam}) > {log} 2>&1"
 
@@ -38,8 +37,8 @@ rule smoove_extract:
         "../envs/freebayes.yaml"
     shell:
         "bcftools query -f '%CHROM\t%POS\t%INFO/END\t%INFO/SVTYPE\t%QUAL\n' {input} | "
-        "egrep 'DUP|DEL' | awk -v OFS='\t' '$4==\"DEL\" {{print $1,$2,$3,1,$5}} "
-        "$4==\"DUP\" {{print $1,$2,$3,3,$5}}' > {output}"
+        "awk -F'\t' -v OFS='\t' '$3 ~ /^[0-9]+$/ && $3 > $2 "
+        "{{if ($4==\"DEL\") print $1,$2,$3,1,$5; else if ($4==\"DUP\") print $1,$2,$3,3,$5}}' > {output}"
         
 #"python {params.absPath}/scripts/smooveFilter.py {output.tmpBed} {output.bed} > {log} 2>&1"
 rule smoove_convert:

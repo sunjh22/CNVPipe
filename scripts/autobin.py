@@ -188,8 +188,8 @@ def on_weighted_array(f):
             raise ValueError("Unequal array lengths: a=%d, w=%d" % (len(a), len(w)))
         if not len(a):
             return np.nan
-        a = np.asfarray(a)
-        w = np.asfarray(w)
+        a = np.asarray(a, dtype=float)
+        w = np.asarray(w, dtype=float)
         # Drop a's NaN indices from both arrays
         a_nan = np.isnan(a)
         if a_nan.any():
@@ -217,10 +217,10 @@ def weighted_median(a, weights):
         return a[weights.argmax()]
     cumulative_weight = weights.cumsum()
     midpoint_idx = cumulative_weight.searchsorted(midpoint)
-    if (midpoint_idx > 0 and
-        cumulative_weight[midpoint_idx-1] - midpoint < sys.float_info.epsilon):
-        # Midpoint of 2 array values
-        return a[midpoint_idx-1 : midpoint_idx+1].mean()
+    if (midpoint_idx + 1 < len(a) and
+        abs(cumulative_weight[midpoint_idx] - midpoint) < sys.float_info.epsilon):
+        # Midpoint falls exactly between two array values
+        return a[midpoint_idx : midpoint_idx + 2].mean()
     return a[midpoint_idx]
 
 
@@ -241,14 +241,19 @@ if __name__ == "__main__":
     parser.add_argument('--min-size', metavar="BASES", type=int, default=20,
             help="Minimum size of target bins. [Default: %(default)s]")
     args = parser.parse_args()
-    logging.basicConfig(filename=args.log, filemode="w", 
-                        format="%(asctime)s %(name)s:%(levelname)s:%(message)s", 
-                        datefmt="%d-%M-%Y %H:%M:%S", level=logging.DEBUG)
+    logging.basicConfig(filename=args.log, filemode="w",
+                        format="%(asctime)s %(name)s:%(levelname)s:%(message)s",
+                        datefmt="%d-%m-%Y %H:%M:%S", level=logging.DEBUG)
     bam_fname = midsize_file(args.bams)
     access_fname = args.access
-    access = pd.read_csv(access_fname, sep='\t', header=None, names=['chromosome', 'start', 'end'])
-    bin_size = do_autobin(bam_fname=bam_fname, access=access, bp_per_bin=args.bp_per_bin, 
+    access = (
+        pd.read_csv(access_fname, sep='\t', header=None, names=['chromosome', 'start', 'end'])
+        if access_fname else None
+    )
+    bin_size = do_autobin(bam_fname=bam_fname, access=access, bp_per_bin=args.bp_per_bin,
                 max_size=args.max_size, min_size=args.min_size)
-    bin_size = (bin_size // 100) * 100
+    if bin_size is None:
+        raise ValueError(f"Could not estimate bin size from {bam_fname} (zero or NaN read depth).")
+    bin_size = max(args.min_size, (bin_size // 100) * 100)
     with open(args.output, 'w') as f:
         print(bin_size, file=f)
