@@ -16,6 +16,8 @@ def extract_sample_name(cna_path):
 cna_files = list(snakemake.input.cna)
 stat_files = list(snakemake.input.stats)
 outputfile = snakemake.output[0]
+min_reads = float(getattr(snakemake.params, "min_reads", 700000))
+min_median_count = float(getattr(snakemake.params, "min_median_count", 35))
 
 passing_samples = set()
 for stat_file in stat_files:
@@ -28,7 +30,7 @@ for stat_file in stat_files:
             sample = fields[0]
             totalReads = float(fields[1])
             medianCount = float(fields[2])
-            if totalReads > 700000 and medianCount > 35:
+            if totalReads > min_reads and medianCount > min_median_count:
                 passing_samples.add(sample)
 
 chrInfo = defaultdict(list)
@@ -42,7 +44,10 @@ integrated_count = 0
 for cna_path in cna_files:
     node = extract_sample_name(cna_path)
     if node not in passing_samples:
-        print(f"Sample {node} does not pass QC thresholds (totalReads > 700000 and medianCount > 35)")
+        print(
+            f"Sample {node} does not pass QC thresholds "
+            f"(totalReads > {min_reads:g} and medianCount > {min_median_count:g})"
+        )
         continue
     print("Sample processing:", node)
     temp = [node]

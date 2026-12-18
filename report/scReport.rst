@@ -1,0 +1,1 @@
+Interactive self-contained CNVPipe single-cell DNA-seq CNV report summarizing per-cell QC, ploidy estimation, genome-wide clustered integer copy-number heatmap, clonal phylogeny, CNV instability scores, and representative single-cell genomic profiles.

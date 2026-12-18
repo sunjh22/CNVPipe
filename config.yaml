@@ -123,7 +123,7 @@ params:
     freebayes:
         threads:    8
 
-    # Visualization and HTML report settings (bulk WGS)
+    # Visualization and HTML report settings (bulk WGS & single-cell DNA-seq)
     report:
         top-n-plots: 10
         top-n-recurrent: 15
@@ -132,3 +132,7 @@ params:
         include-baf: True         # Include SNP BAF track in regional plots (human bulk)
         include-samplot: False    # Optional auxiliary samplot SV read-pair plots
         threads: 4                # Parallel worker processes for figure rendering
+        sc-min-reads: 700000      # Single-cell QC minimum total mapped bin reads
+        sc-min-median-count: 35   # Single-cell QC minimum median reads per bin
+        sc-profile-cells: 12      # Number of representative single-cell profiles to render
+        sc-clusters: 0            # Single-cell subclone count (0 = auto-select 2..8, or fixed int)

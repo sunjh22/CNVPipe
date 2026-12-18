@@ -64,8 +64,10 @@ if config['params'].get('single-cell', False):
     rule all:
         input:
             cnaMatrix = "cnaMatrix.txt",
+            report = "res/report/CNVPipe_sc_report.html",
+            multiqc = _multiqc_target,
         message:
-            "Single-cell CNV calling completed!"
+            "Single-cell CNV calling and reporting completed!"
 else:
     if config['params']['species'] != 'human':
         rule all:

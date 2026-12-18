@@ -115,3 +115,15 @@ properties:
           threads:
             type: integer
             minimum: 1
+          sc-min-reads:
+            type: integer
+            minimum: 0
+          sc-min-median-count:
+            type: number
+            minimum: 0
+          sc-profile-cells:
+            type: integer
+            minimum: 0
+          sc-clusters:
+            type: integer
+            minimum: 0

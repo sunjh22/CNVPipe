@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CNVPipe Single-Cell DNA-seq Report — {{ run_info.species | capitalize }} ({{ run_info.genome_build }})</title>
+<style>
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --sidebar: #0f172a;
+  --sidebar-hover: #1e293b;
+  --sidebar-active: #2563eb;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --del: #2563eb;
+  --del-bg: #eff6ff;
+  --dup: #dc2626;
+  --dup-bg: #fef2f2;
+  --pass: #059669;
+  --pass-bg: #ecfdf5;
+  --fail: #b91c1c;
+  --fail-bg: #fee2e2;
+  --amber: #b45309;
+  --amber-bg: #fef3c7;
+  --teal: #0f766e;
+  --radius: 10px;
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  display: flex;
+  min-height: 100vh;
+}
+
+/* Sidebar */
+.sidebar {
+  width: 252px;
+  background: var(--sidebar);
+  color: #e2e8f0;
+  position: fixed;
+  top: 0; left: 0; bottom: 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 40;
+  overflow-y: auto;
+}
+.brand {
+  padding: 20px 18px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.brand h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #ffffff;
+}
+.brand .sub { font-size: 11.5px; color: #94a3b8; margin-top: 3px; }
+.nav { padding: 12px 10px; flex: 1; }
+.nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  padding: 10px 12px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 0.15s, color 0.15s;
+}
+.nav-btn:hover { background: var(--sidebar-hover); color: #ffffff; }
+.nav-btn.active { background: var(--sidebar-active); color: #ffffff; font-weight: 600; }
+.nav-pill {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.12);
+  color: #e2e8f0;
+}
+.nav-btn.active .nav-pill { background: rgba(255,255,255,0.24); color: #fff; }
+.sidebar-meta {
+  padding: 14px 16px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+.sidebar-meta div { margin-bottom: 3px; }
+.sidebar-meta strong { color: #e2e8f0; font-weight: 600; }
+
+/* Main */
+.main {
+  margin-left: 252px;
+  flex: 1;
+  padding: 24px 28px 48px;
+  max-width: 1580px;
+  width: calc(100% - 252px);
+}
+.section { display: none; }
+.section.active { display: block; }
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.page-header h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--ink); }
+.page-header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.meta-tag {
+  background: #e2e8f0;
+  color: #334155;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* KPI Grid */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+.kpi-label {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi-value { font-size: 25px; font-weight: 800; margin: 4px 0 2px; color: var(--ink); }
+.kpi-sub { font-size: 12px; color: var(--muted); }
+.kpi-card.accent-blue { border-top: 3px solid var(--del); }
+.kpi-card.accent-red { border-top: 3px solid var(--dup); }
+.kpi-card.accent-teal { border-top: 3px solid var(--teal); }
+.kpi-card.accent-amber { border-top: 3px solid #d97706; }
+
+/* Cards */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow);
+}
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.card h3 { margin: 0; font-size: 15.5px; font-weight: 700; color: var(--ink); }
+.card-desc { font-size: 12.5px; color: var(--muted); margin: 2px 0 0; }
+
+/* Figures */
+.fig-wrap {
+  text-align: center;
+  background: #ffffff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.fig-wrap img {
+  max-width: 100%;
+  height: auto;
+  cursor: zoom-in;
+  border-radius: 6px;
+  transition: opacity 0.15s;
+}
+.fig-wrap img:hover { opacity: 0.94; }
+
+/* Badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-pass { background: var(--pass-bg); color: var(--pass); }
+.badge-fail { background: var(--fail-bg); color: var(--fail); }
+.badge-gain { background: var(--dup-bg); color: var(--dup); }
+.badge-amp { background: #7f1d1d; color: #ffffff; }
+.badge-loss { background: var(--del-bg); color: var(--del); }
+.badge-homdel { background: #1e3a8a; color: #ffffff; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12.5px; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; max-height: 520px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+th {
+  background: #f8fafc;
+  font-weight: 600;
+  font-size: 12px;
+  color: #475569;
+  position: sticky;
+  top: 0;
+  white-space: nowrap;
+  z-index: 2;
+}
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { background: #eff6ff; color: var(--del); }
+tbody tr:hover { background: #f8fafc; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Controls */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.ctrl-group { display: flex; flex-direction: column; gap: 3px; }
+.ctrl-group label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+.ctrl-group select, .ctrl-group input {
+  padding: 6px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  background: #fff;
+  color: var(--ink);
+  min-width: 125px;
+}
+.ctrl-group input[type="text"] { min-width: 195px; }
+.btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+.btn-primary { background: var(--del); border-color: var(--del); color: #ffffff; }
+.btn-primary:hover { background: #1d4ed8; color: #ffffff; }
+.btn-sm { padding: 3px 8px; font-size: 11.5px; }
+
+/* Pagination & Profile Gallery */
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pager-btns { display: flex; gap: 6px; align-items: center; }
+.profile-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+.profile-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+.profile-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.profile-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; font-size: 14.5px; }
+.profile-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.empty-box {
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+}
+
+/* Lightbox Modal */
+.lightbox {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.88);
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  cursor: zoom-out;
+}
+.lightbox.open { display: flex; }
+.lightbox img {
+  max-width: 96vw;
+  max-height: 92vh;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+}
+
+@media (max-width: 960px) {
+  .sidebar { position: static; width: 100%; height: auto; }
+  body { flex-direction: column; }
+  .main { margin-left: 0; width: 100%; padding: 16px; }
+}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <h1>CNVPipe</h1>
+    <div class="sub">Single-Cell DNA-seq CNV Report</div>
+  </div>
+  <nav class="nav">
+    <button class="nav-btn active" data-tab="overview">
+      <span>1. Cohort Overview</span>
+      <span class="nav-pill">{{ kpi.n_cells_passing }}/{{ kpi.n_cells_total }}</span>
+    </button>
+    <button class="nav-btn" data-tab="qc">
+      <span>2. Cell QC &amp; Ploidy</span>
+      <span class="nav-pill">{{ kpi.pass_rate_pct }}%</span>
+    </button>
+    <button class="nav-btn" data-tab="heatmap">
+      <span>3. CN Heatmap &amp; Clones</span>
+      <span class="nav-pill">{{ kpi.n_clones }}</span>
+    </button>
+    <button class="nav-btn" data-tab="phylogeny">
+      <span>4. Phylogeny &amp; Instability</span>
+      <span class="nav-pill">{{ run_info.tree_method }}</span>
+    </button>
+    <button class="nav-btn" data-tab="profiles">
+      <span>5. Single-Cell Profiles</span>
+      <span class="nav-pill">{{ kpi.n_profiles_rendered }}</span>
+    </button>
+  </nav>
+  <div class="sidebar-meta">
+    <div><strong>Species:</strong> {{ run_info.species | capitalize }} ({{ run_info.genome_build }})</div>
+    <div><strong>Bins:</strong> {{ "{:,}".format(kpi.n_bins) }} ({{ kpi.n_chroms }} chr)</div>
+    <div><strong>Ploidy Spec:</strong> {{ run_info.ploidy_setting }}</div>
+    <div><strong>QC Cutoffs:</strong> &gt;{{ "{:,}".format(run_info.min_reads) }} reads, &gt;{{ run_info.min_median_count }} med</div>
+    <div><strong>Generated:</strong> {{ run_info.generated_at }}</div>
+  </div>
+</aside>
+
+<main class="main">
+
+  <!-- ==================== TAB 1: OVERVIEW ==================== -->
+  <section id="tab-overview" class="section active">
+    <div class="page-header">
+      <div>
+        <h2>Single-Cell CNV Executive Summary</h2>
+        <p>Genome-wide integer copy-number profiling, subclone discovery, and cell-level quality metrics.</p>
+      </div>
+      <div class="tag-row">
+        <span class="meta-tag">{{ run_info.species | capitalize }} / {{ run_info.genome_build }}</span>
+        {% if run_info.bin_size_kb %}<span class="meta-tag">~{{ run_info.bin_size_kb }} kb bins</span>{% endif %}
+        <span class="meta-tag">Ploidy: {{ run_info.ploidy_setting }}</span>
+        {% if run_info.has_multiqc %}
+        <a class="btn btn-sm" href="{{ run_info.multiqc_rel }}" target="_blank">Open MultiQC</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card accent-blue">
+        <div class="kpi-label">QC Passing Cells</div>
+        <div class="kpi-value">{{ kpi.n_cells_passing }} <span style="font-size:15px;color:var(--muted);font-weight:600;">/ {{ kpi.n_cells_total }}</span></div>
+        <div class="kpi-sub">{{ kpi.pass_rate_pct }}% pass ({{ kpi.n_cells_failed }} failed QC)</div>
+      </div>
+      <div class="kpi-card accent-teal">
+        <div class="kpi-label">Detected Subclones</div>
+        <div class="kpi-value">{{ kpi.n_clones }}</div>
+        <div class="kpi-sub">{% if kpi.silhouette_score is not none %}Silhouette = {{ kpi.silhouette_score }}{% else %}Single population{% endif %}</div>
+      </div>
+      <div class="kpi-card accent-amber">
+        <div class="kpi-label">Median Ploidy</div>
+        <div class="kpi-value">{{ kpi.median_ploidy if kpi.median_ploidy is not none else "N/A" }}</div>
+        <div class="kpi-sub">Range: {{ kpi.ploidy_range }}</div>
+      </div>
+      <div class="kpi-card accent-red">
+        <div class="kpi-label">Median Genome Altered</div>
+        <div class="kpi-value">{{ kpi.median_fga }}%</div>
+        <div class="kpi-sub">Median breakpoints: {{ kpi.median_breakpoints }}</div>
+      </div>
+      <div class="kpi-card accent-blue">
+        <div class="kpi-label">Median Depth / Cell</div>
+        <div class="kpi-value">{{ kpi.median_reads_m }}M</div>
+        <div class="kpi-sub">Median bin count: {{ kpi.median_bin_count }}</div>
+      </div>
+      <div class="kpi-card accent-teal">
+        <div class="kpi-label">Median Noise (MAPD)</div>
+        <div class="kpi-value">{{ kpi.median_mapd if kpi.median_mapd is not none else "N/A" }}</div>
+        <div class="kpi-sub">Lower = cleaner bin signal</div>
+      </div>
+    </div>
+
+    <!-- Subclone Summary Table -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Subclone Architecture Summary</h3>
+          <p class="card-desc">Hierarchical Ward clusters on integer copy-number profiles, ordered from diploid-like to high-burden aneuploid subclones.</p>
+        </div>
+      </div>
+      {% if clones %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Subclone</th>
+              <th>Classification</th>
+              <th class="num">Cells (%)</th>
+              <th class="num">Median Ploidy</th>
+              <th class="num">Mean CN</th>
+              <th class="num">Median FGA %</th>
+              <th class="num">Med Breakpoints</th>
+              <th class="num">Med MAPD</th>
+              <th>Signature Gains (&ge;35% chr)</th>
+              <th>Signature Losses (&ge;35% chr)</th>
+              {% if run_info.group_col %}<th>{{ run_info.group_col }} Breakdown</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for cl in clones %}
+            <tr>
+              <td><span class="badge" style="background:{{ cl.color }}1a;color:{{ cl.color }};"><span class="dot" style="background:{{ cl.color }};"></span>{{ cl.clone }}</span></td>
+              <td>{{ cl.clone_tag }}</td>
+              <td class="num"><strong>{{ cl.n_cells }}</strong> ({{ cl.pct_passing }}%)</td>
+              <td class="num">{{ "%.2f"|format(cl.median_ploidy) }}</td>
+              <td class="num">{{ "%.2f"|format(cl.mean_cn) }}</td>
+              <td class="num">{{ "%.1f"|format(cl.median_fga) }}%</td>
+              <td class="num">{{ cl.median_breakpoints }}</td>
+              <td class="num">{{ "%.3f"|format(cl.median_mapd) if cl.median_mapd is not none else "—" }}</td>
+              <td class="mono" style="color:var(--dup);">{{ cl.top_gains }}</td>
+              <td class="mono" style="color:var(--del);">{{ cl.top_losses }}</td>
+              {% if run_info.group_col %}<td style="font-size:12px;">{{ cl.meta_breakdown }}</td>{% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-box">No cells passed QC thresholds; subclone summary is unavailable.</div>
+      {% endif %}
+    </div>
+
+    <!-- Searchable & Sortable Per-Cell Table -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Per-Cell Metrics Explorer</h3>
+          <p class="card-desc">Click column headers to sort. Export filtered cell metrics as TSV for downstream analysis.</p>
+        </div>
+        <button class="btn btn-primary" onclick="exportCellsTsv()">Export Filtered TSV</button>
+      </div>
+      <div class="controls">
+        <div class="ctrl-group">
+          <label>Search Cell ID</label>
+          <input type="text" id="cell-search" placeholder="e.g. SRR052047..." oninput="renderCellTable(1)">
+        </div>
+        <div class="ctrl-group">
+          <label>QC Status</label>
+          <select id="cell-qc-filter" onchange="renderCellTable(1)">
+            <option value="">All Cells</option>
+            <option value="pass">Pass Only</option>
+            <option value="fail">Fail Only</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Subclone</label>
+          <select id="cell-clone-filter" onchange="renderCellTable(1)">
+            <option value="">All Subclones</option>
+            {% for cl in clones %}
+            <option value="{{ cl.clone }}">{{ cl.clone }} — {{ cl.clone_tag }} ({{ cl.n_cells }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if run_info.group_col %}
+        <div class="ctrl-group">
+          <label>{{ run_info.group_col }}</label>
+          <select id="cell-meta-filter" onchange="renderCellTable(1)">
+            <option value="">All Groups</option>
+          </select>
+        </div>
+        {% endif %}
+        <button class="btn" onclick="resetCellFilters()">Reset</button>
+      </div>
+      <div class="table-wrap">
+        <table id="cells-table">
+          <thead>
+            <tr>
+              <th class="sortable" onclick="sortCells('cell')">Cell ID</th>
+              <th class="sortable" onclick="sortCells('qc_pass')">QC</th>
+              <th class="sortable" onclick="sortCells('clone')">Subclone</th>
+              {% if run_info.group_col %}<th class="sortable" onclick="sortCells('meta_group')">{{ run_info.group_col }}</th>{% endif %}
+              <th class="sortable num" onclick="sortCells('total_reads')">Bin Reads</th>
+              <th class="sortable num" onclick="sortCells('median_bin_count')">Med Bin</th>
+              <th class="sortable num" onclick="sortCells('ploidy')">Ploidy</th>
+              <th class="sortable num" onclick="sortCells('ploidy_sse')">SSE</th>
+              <th class="sortable num" onclick="sortCells('mapd')">MAPD</th>
+              <th class="sortable num" onclick="sortCells('fga_diploid')">FGA %</th>
+              <th class="sortable num" onclick="sortCells('n_breakpoints')">Breakpoints</th>
+              <th>Profile</th>
+            </tr>
+          </thead>
+          <tbody id="cells-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <span id="cells-count-info"></span>
+        <div class="pager-btns">
+          <button class="btn btn-sm" id="cells-prev" onclick="changeCellPage(-1)">Prev</button>
+          <span id="cells-page-info"></span>
+          <button class="btn btn-sm" id="cells-next" onclick="changeCellPage(1)">Next</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: CELL QC & PLOIDY ==================== -->
+  <section id="tab-qc" class="section">
+    <div class="page-header">
+      <div>
+        <h2>Cell Quality Control &amp; Ploidy Diagnostics</h2>
+        <p>Sequencing depth filtering, bin-to-bin amplification noise (MAPD), and integer-CN ploidy fit residuals.</p>
+      </div>
+    </div>
+
+    {% if summary_imgs.cell_qc %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Sequencing Depth QC &amp; Amplification Noise (MAPD)</h3>
+          <p class="card-desc">Left: Passing quadrant defined by total mapped bin reads &gt; {{ "{:,}".format(run_info.min_reads) }} and median bin count &gt; {{ run_info.min_median_count }}. Right: Bin-to-bin log₂ ratio noise (MAPD) vs depth.</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.cell_qc }}" alt="Single-Cell QC Scatter" onclick="openLightbox(this.src)">
+      </div>
+    </div>
+    {% endif %}
+
+    {% if summary_imgs.ploidy_noise %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Ploidy Distribution &amp; Least-Squares Fit Quality</h3>
+          <p class="card-desc">Distribution of estimated ploidy across passing cells (left) and integer copy-number fit residual SSE (right).</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.ploidy_noise }}" alt="Ploidy Distribution and SSE" onclick="openLightbox(this.src)">
+      </div>
+    </div>
+    {% endif %}
+
+    {% if summary_imgs.read_qc %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>FASTQ Read Quality Summary (fastp)</h3>
+          <p class="card-desc">Per-cell clean read counts, Q30 base quality, GC content, and PCR duplication rates.</p>
+        </div>
+        {% if run_info.has_multiqc %}
+        <a class="btn btn-sm" href="{{ run_info.multiqc_rel }}" target="_blank">Open MultiQC Report</a>
+        {% endif %}
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.read_qc }}" alt="Single-Cell Read QC" onclick="openLightbox(this.src)">
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ==================== TAB 3: HEATMAP & CLONES ==================== -->
+  <section id="tab-heatmap" class="section">
+    <div class="page-header">
+      <div>
+        <h2>Genome-Wide Integer Copy-Number Heatmap &amp; Subclone Consensus</h2>
+        <p>Clustered single-cell CN matrix across {{ "{:,}".format(kpi.n_bins) }} bins with chromosome headers, ploidy/FGA tracks, and clone-level altered segments.</p>
+      </div>
+      <div class="tag-row">
+        {% if extra_links.heatmap_pdf %}
+        <a class="btn btn-sm" href="{{ extra_links.heatmap_pdf }}" target="_blank">Download Heatmap PDF</a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if summary_imgs.heatmap %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Clustered Single-Cell Integer Copy-Number Heatmap</h3>
+          <p class="card-desc">Ward hierarchical clustering with optimal leaf ordering. Left bars annotate subclone, estimated ploidy{% if run_info.group_col %}, and {{ run_info.group_col }}{% endif %}; right bars show per-cell FGA (%). Click to zoom.</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.heatmap }}" alt="Clustered Single-Cell Heatmap" onclick="openLightbox(this.src)">
+      </div>
+    </div>
+    {% else %}
+    <div class="card"><div class="empty-box">No passing cells available for heatmap visualization.</div></div>
+    {% endif %}
+
+    {% if summary_imgs.clone_consensus %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Cohort Alteration Frequency &amp; Subclone Consensus Profiles</h3>
+          <p class="card-desc">Top: fraction of passing cells with gain (red, CN&gt;2) or loss (blue, CN&lt;2). Bottom: median integer CN step profiles with interquartile range (25th–75th percentile) per subclone.</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.clone_consensus }}" alt="Subclone Consensus Profiles" onclick="openLightbox(this.src)">
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Consensus Altered Segments Explorer -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Subclone Consensus Altered Segments (&ge;3 bins)</h3>
+          <p class="card-desc">Major contiguous copy-number gains and losses shared within each subclone's consensus profile.</p>
+        </div>
+        <button class="btn btn-primary" onclick="exportSegmentsTsv()">Export Segments TSV</button>
+      </div>
+      <div class="controls">
+        <div class="ctrl-group">
+          <label>Subclone</label>
+          <select id="seg-clone-filter" onchange="renderSegTable(1)">
+            <option value="">All Subclones</option>
+            {% for cl in clones %}
+            <option value="{{ cl.clone }}">{{ cl.clone }} ({{ cl.clone_tag }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Chromosome</label>
+          <select id="seg-chr-filter" onchange="renderSegTable(1)">
+            <option value="">All Chromosomes</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Alteration</label>
+          <select id="seg-type-filter" onchange="renderSegTable(1)">
+            <option value="">All Types</option>
+            <option value="Gain">Gain (CN 3–4)</option>
+            <option value="Amp">Amp (CN &ge;5)</option>
+            <option value="Loss">Loss (CN 1)</option>
+            <option value="HomDel">HomDel (CN 0)</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Min Size (Mb)</label>
+          <input type="number" id="seg-min-mb" value="0" min="0" step="1" style="min-width:95px;" oninput="renderSegTable(1)">
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Subclone</th>
+              <th>Chrom</th>
+              <th class="num">Start</th>
+              <th class="num">End</th>
+              <th class="num">Size (Mb)</th>
+              <th class="num">Bins</th>
+              <th class="num">Consensus CN</th>
+              <th>Type</th>
+              <th class="num">% Clone Cells</th>
+            </tr>
+          </thead>
+          <tbody id="seg-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <span id="seg-count-info"></span>
+        <div class="pager-btns">
+          <button class="btn btn-sm" id="seg-prev" onclick="changeSegPage(-1)">Prev</button>
+          <span id="seg-page-info"></span>
+          <button class="btn btn-sm" id="seg-next" onclick="changeSegPage(1)">Next</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: PHYLOGENY & INSTABILITY ==================== -->
+  <section id="tab-phylogeny" class="section">
+    <div class="page-header">
+      <div>
+        <h2>Clonal Phylogeny &amp; Chromosomal Instability</h2>
+        <p>Diploid-rooted evolutionary reconstruction, low-dimensional copy-number embedding, and per-cell genomic instability scores.</p>
+      </div>
+      <div class="tag-row">
+        {% if extra_links.tree_pdf %}
+        <a class="btn btn-sm" href="{{ extra_links.tree_pdf }}" target="_blank">Download Tree PDF</a>
+        {% endif %}
+        {% if extra_links.tree_nwk %}
+        <a class="btn btn-sm" href="{{ extra_links.tree_nwk }}" target="_blank">Download Newick (.nwk)</a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if summary_imgs.tree_pca %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Diploid-Rooted Clonal Phylogeny ({{ run_info.tree_method }}) &amp; 2D PCA</h3>
+          <p class="card-desc">Left: evolutionary tree rooted at a synthetic diploid (CN=2) outgroup using L1 copy-number distance. Right: PCA embedding of integer CN vectors with clone centroids.</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.tree_pca }}" alt="Clonal Tree and PCA" onclick="openLightbox(this.src)">
+      </div>
+    </div>
+    {% else %}
+    <div class="card"><div class="empty-box">At least 2 passing cells are required for clonal phylogeny reconstruction.</div></div>
+    {% endif %}
+
+    {% if summary_imgs.cnv_score %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>CNV Instability Burden &amp; Structural Breakpoints</h3>
+          <p class="card-desc">Left: cells ranked by Fraction of Genome Altered (CN &ne; 2). Right: distribution of CBS chromosomal breakpoints across subclones.</p>
+        </div>
+      </div>
+      <div class="fig-wrap">
+        <img src="{{ summary_imgs.cnv_score }}" alt="CNV Instability Score" onclick="openLightbox(this.src)">
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- ==================== TAB 5: SINGLE-CELL PROFILES ==================== -->
+  <section id="tab-profiles" class="section">
+    <div class="page-header">
+      <div>
+        <h2>Representative Single-Cell Genomic Profiles</h2>
+        <p>Genome-wide bin ratio scatter overlaid with CBS segment means and integer copy-number strips, stratified across detected subclones.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <div class="ctrl-group">
+          <label>Filter by Subclone</label>
+          <select id="prof-clone-filter" onchange="renderProfiles(1)">
+            <option value="">All Subclones ({{ profiles | length }})</option>
+            {% for cl in clones %}
+            <option value="{{ cl.clone }}">{{ cl.clone }} — {{ cl.clone_tag }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Search Cell ID</label>
+          <input type="text" id="prof-search" placeholder="Search cell..." oninput="renderProfiles(1)">
+        </div>
+        <div class="ctrl-group">
+          <label>Sort Profiles By</label>
+          <select id="prof-sort" onchange="renderProfiles(1)">
+            <option value="clone">Subclone (Default)</option>
+            <option value="fga_desc">Highest FGA %</option>
+            <option value="ploidy_desc">Highest Ploidy</option>
+            <option value="bp_desc">Most Breakpoints</option>
+            <option value="mapd_asc">Lowest Noise (MAPD)</option>
+          </select>
+        </div>
+      </div>
+      <div id="profiles-container" class="profile-grid"></div>
+      <div class="pager">
+        <span id="prof-count-info"></span>
+        <div class="pager-btns">
+          <button class="btn btn-sm" id="prof-prev" onclick="changeProfPage(-1)">Prev</button>
+          <span id="prof-page-info"></span>
+          <button class="btn btn-sm" id="prof-next" onclick="changeProfPage(1)">Next</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div id="lightbox" class="lightbox" onclick="closeLightbox()">
+  <img id="lightbox-img" src="" alt="Zoomed Figure">
+</div>
+
+<script>
+const CELLS = {{ cells_json | safe }};
+const SEGMENTS = {{ segments_json | safe }};
+const PROFILES = {{ profiles_json | safe }};
+const CLONE_COLORS = {{ clone_colors_json | safe }};
+const HAS_META = {{ "true" if run_info.group_col else "false" }};
+const GROUP_COL = {{ (run_info.group_col or "") | tojson }};
+
+/* Tab Navigation */
+document.querySelectorAll(".nav-btn").forEach(btn => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+function switchTab(tabId) {
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".section").forEach(s => s.classList.toggle("active", s.id === "tab-" + tabId));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* Lightbox */
+function openLightbox(src) {
+  document.getElementById("lightbox-img").src = src;
+  document.getElementById("lightbox").classList.add("open");
+}
+function closeLightbox() {
+  document.getElementById("lightbox").classList.remove("open");
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeLightbox(); });
+
+function esc(s) {
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function fmtNum(v, digits=1) {
+  if (v === null || v === undefined || v === "") return "—";
+  return Number(v).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+function fmtInt(v) {
+  if (v === null || v === undefined || v === "") return "—";
+  return Number(v).toLocaleString();
+}
+function cloneBadge(cl) {
+  if (cl === "QC-Fail") return `<span class="badge badge-fail">QC-Fail</span>`;
+  const col = CLONE_COLORS[cl] || "#2563eb";
+  return `<span class="badge" style="background:${col}1a;color:${col};"><span class="dot" style="background:${col};"></span>${esc(cl)}</span>`;
+}
+
+/* Populate dynamic dropdowns */
+if (HAS_META) {
+  const mSel = document.getElementById("cell-meta-filter");
+  const groups = [...new Set(CELLS.map(c => c.meta_group || "Unassigned"))].sort();
+  groups.forEach(g => {
+    const opt = document.createElement("option");
+    opt.value = g; opt.textContent = g;
+    mSel.appendChild(opt);
+  });
+}
+(function initSegChroms() {
+  const sel = document.getElementById("seg-chr-filter");
+  const chroms = [...new Set(SEGMENTS.map(s => s.chrom))];
+  chroms.forEach(ch => {
+    const opt = document.createElement("option");
+    opt.value = ch; opt.textContent = ch;
+    sel.appendChild(opt);
+  });
+})();
+
+/* ==================== CELL TABLE ==================== */
+let cellSortCol = "clone";
+let cellSortAsc = true;
+let cellPage = 1;
+const CELL_PAGE_SIZE = 30;
+let filteredCells = [];
+
+function getFilteredCells() {
+  const q = (document.getElementById("cell-search").value || "").trim().toLowerCase();
+  const qc = document.getElementById("cell-qc-filter").value;
+  const cl = document.getElementById("cell-clone-filter").value;
+  const mg = HAS_META ? document.getElementById("cell-meta-filter").value : "";
+  return CELLS.filter(c => {
+    if (q && !c.cell.toLowerCase().includes(q)) return false;
+    if (qc === "pass" && !c.qc_pass) return false;
+    if (qc === "fail" && c.qc_pass) return false;
+    if (cl && c.clone !== cl) return false;
+    if (mg && (c.meta_group || "Unassigned") !== mg) return false;
+    return true;
+  });
+}
+
+function sortCells(col) {
+  if (cellSortCol === col) cellSortAsc = !cellSortAsc;
+  else { cellSortCol = col; cellSortAsc = (col === "cell" || col === "clone" || col === "meta_group"); }
+  renderCellTable(1);
+}
+
+function resetCellFilters() {
+  document.getElementById("cell-search").value = "";
+  document.getElementById("cell-qc-filter").value = "";
+  document.getElementById("cell-clone-filter").value = "";
+  if (HAS_META) document.getElementById("cell-meta-filter").value = "";
+  renderCellTable(1);
+}
+
+function renderCellTable(page) {
+  filteredCells = getFilteredCells();
+  filteredCells.sort((a, b) => {
+    let va = a[cellSortCol], vb = b[cellSortCol];
+    if (va === null || va === undefined) return 1;
+    if (vb === null || vb === undefined) return -1;
+    if (typeof va === "string") return cellSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+    return cellSortAsc ? (va - vb) : (vb - va);
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredCells.length / CELL_PAGE_SIZE));
+  cellPage = Math.max(1, Math.min(page, totalPages));
+  const slice = filteredCells.slice((cellPage - 1) * CELL_PAGE_SIZE, cellPage * CELL_PAGE_SIZE);
+
+  const tbody = document.getElementById("cells-tbody");
+  tbody.innerHTML = slice.map(c => `
+    <tr>
+      <td class="mono"><strong>${esc(c.cell)}</strong></td>
+      <td>${c.qc_pass ? '<span class="badge badge-pass">Pass</span>' : '<span class="badge badge-fail">Fail</span>'}</td>
+      <td>${cloneBadge(c.clone)}</td>
+      ${HAS_META ? `<td>${esc(c.meta_group || "—")}</td>` : ""}
+      <td class="num">${fmtInt(c.total_reads)}</td>
+      <td class="num">${fmtNum(c.median_bin_count, 1)}</td>
+      <td class="num">${fmtNum(c.ploidy, 2)}</td>
+      <td class="num">${fmtNum(c.ploidy_sse, 1)}</td>
+      <td class="num">${fmtNum(c.mapd, 3)}</td>
+      <td class="num">${c.fga_diploid !== null ? fmtNum(c.fga_diploid, 1) + "%" : "—"}</td>
+      <td class="num">${fmtInt(c.n_breakpoints)}</td>
+      <td>${c.has_profile ? `<button class="btn btn-sm" onclick="jumpToProfile('${esc(c.cell)}')">View</button>` : '<span style="color:#94a3b8;">—</span>'}</td>
+    </tr>
+  `).join("");
+
+  document.getElementById("cells-count-info").textContent =
+    `Showing ${slice.length} of ${filteredCells.length} cells (${CELLS.length} total)`;
+  document.getElementById("cells-page-info").textContent = `Page ${cellPage} / ${totalPages}`;
+  document.getElementById("cells-prev").disabled = cellPage <= 1;
+  document.getElementById("cells-next").disabled = cellPage >= totalPages;
+}
+function changeCellPage(delta) { renderCellTable(cellPage + delta); }
+
+function exportCellsTsv() {
+  const cols = ["cell","qc_pass","clone","clone_tag","total_reads","median_bin_count","ploidy","ploidy_sse","mapd","mean_cn","fga_diploid","pct_gain","pct_loss","aneuploidy_score","n_breakpoints"];
+  if (HAS_META) cols.push("meta_group");
+  const lines = [cols.join("\t")];
+  filteredCells.forEach(r => lines.push(cols.map(k => r[k] ?? "").join("\t")));
+  downloadBlob(lines.join("\n"), "CNVPipe_sc_cells_filtered.tsv");
+}
+
+/* ==================== SEGMENTS TABLE ==================== */
+let segPage = 1;
+const SEG_PAGE_SIZE = 25;
+let filteredSegs = [];
+
+function renderSegTable(page) {
+  const cl = document.getElementById("seg-clone-filter").value;
+  const ch = document.getElementById("seg-chr-filter").value;
+  const tp = document.getElementById("seg-type-filter").value;
+  const minMb = parseFloat(document.getElementById("seg-min-mb").value) || 0;
+
+  filteredSegs = SEGMENTS.filter(s => {
+    if (cl && s.clone !== cl) return false;
+    if (ch && s.chrom !== ch) return false;
+    if (tp && s.alteration !== tp) return false;
+    if (s.size_mb < minMb) return false;
+    return true;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredSegs.length / SEG_PAGE_SIZE));
+  segPage = Math.max(1, Math.min(page, totalPages));
+  const slice = filteredSegs.slice((segPage - 1) * SEG_PAGE_SIZE, segPage * SEG_PAGE_SIZE);
+
+  const badgeCls = { Gain: "badge-gain", Amp: "badge-amp", Loss: "badge-loss", HomDel: "badge-homdel" };
+  document.getElementById("seg-tbody").innerHTML = slice.length ? slice.map(s => `
+    <tr>
+      <td>${cloneBadge(s.clone)}</td>
+      <td class="mono">${esc(s.chrom)}</td>
+      <td class="num mono">${fmtInt(s.start)}</td>
+      <td class="num mono">${fmtInt(s.end)}</td>
+      <td class="num">${fmtNum(s.size_mb, 2)}</td>
+      <td class="num">${fmtInt(s.n_bins)}</td>
+      <td class="num"><strong>${s.consensus_cn}</strong></td>
+      <td><span class="badge ${badgeCls[s.alteration] || ''}">${esc(s.alteration)}</span></td>
+      <td class="num">${fmtNum(s.pct_cells, 1)}%</td>
+    </tr>
+  `).join("") : `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">No consensus altered segments match current filters.</td></tr>`;
+
+  document.getElementById("seg-count-info").textContent =
+    `Showing ${slice.length} of ${filteredSegs.length} segments (${SEGMENTS.length} total)`;
+  document.getElementById("seg-page-info").textContent = `Page ${segPage} / ${totalPages}`;
+  document.getElementById("seg-prev").disabled = segPage <= 1;
+  document.getElementById("seg-next").disabled = segPage >= totalPages;
+}
+function changeSegPage(delta) { renderSegTable(segPage + delta); }
+
+function exportSegmentsTsv() {
+  const cols = ["clone","clone_tag","chrom","start","end","size_mb","n_bins","consensus_cn","alteration","pct_cells"];
+  const lines = [cols.join("\t")];
+  filteredSegs.forEach(r => lines.push(cols.map(k => r[k] ?? "").join("\t")));
+  downloadBlob(lines.join("\n"), "CNVPipe_sc_consensus_segments.tsv");
+}
+
+/* ==================== PROFILE GALLERY ==================== */
+let profPage = 1;
+const PROF_PAGE_SIZE = 12;
+
+function renderProfiles(page) {
+  const cl = document.getElementById("prof-clone-filter").value;
+  const q = (document.getElementById("prof-search").value || "").trim().toLowerCase();
+  const sortMode = document.getElementById("prof-sort").value;
+
+  let items = PROFILES.filter(p => {
+    if (cl && p.clone !== cl) return false;
+    if (q && !p.cell.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  if (sortMode === "fga_desc") items.sort((a, b) => (b.fga_diploid || 0) - (a.fga_diploid || 0));
+  else if (sortMode === "ploidy_desc") items.sort((a, b) => (b.ploidy || 0) - (a.ploidy || 0));
+  else if (sortMode === "bp_desc") items.sort((a, b) => (b.n_breakpoints || 0) - (a.n_breakpoints || 0));
+  else if (sortMode === "mapd_asc") items.sort((a, b) => (a.mapd ?? 99) - (b.mapd ?? 99));
+  else items.sort((a, b) => a.clone.localeCompare(b.clone) || ((b.fga_diploid || 0) - (a.fga_diploid || 0)));
+
+  const totalPages = Math.max(1, Math.ceil(items.length / PROF_PAGE_SIZE));
+  profPage = Math.max(1, Math.min(page, totalPages));
+  const slice = items.slice((profPage - 1) * PROF_PAGE_SIZE, profPage * PROF_PAGE_SIZE);
+
+  const container = document.getElementById("profiles-container");
+  if (!slice.length) {
+    container.innerHTML = `<div class="empty-box">No single-cell profiles match the current filter.</div>`;
+  } else {
+    container.innerHTML = slice.map(p => `
+      <div class="profile-card" id="profile-${esc(p.cell)}">
+        <div class="profile-head">
+          <div class="profile-title">
+            <span class="mono">${esc(p.cell)}</span>
+            ${cloneBadge(p.clone)}
+            <span style="font-size:12px;color:var(--muted);font-weight:500;">${esc(p.clone_tag)}</span>
+            ${p.meta_group ? `<span class="meta-tag">${esc(p.meta_group)}</span>` : ""}
+          </div>
+          <div class="profile-meta">
+            <span>Ploidy: <strong>${fmtNum(p.ploidy, 2)}</strong></span>
+            <span>FGA: <strong>${fmtNum(p.fga_diploid, 1)}%</strong></span>
+            <span>MAPD: <strong>${fmtNum(p.mapd, 3)}</strong></span>
+            <span>Breakpoints: <strong>${fmtInt(p.n_breakpoints)}</strong></span>
+            <span>Reads: <strong>${fmtNum((p.total_reads || 0) / 1e6, 2)}M</strong></span>
+          </div>
+        </div>
+        <div class="fig-wrap">
+          <img loading="lazy" src="${p.img_src}" alt="Single-cell profile ${esc(p.cell)}" onclick="openLightbox(this.src)">
+        </div>
+      </div>
+    `).join("");
+  }
+
+  document.getElementById("prof-count-info").textContent =
+    `Showing ${slice.length} of ${items.length} rendered profiles`;
+  document.getElementById("prof-page-info").textContent = `Page ${profPage} / ${totalPages}`;
+  document.getElementById("prof-prev").disabled = profPage <= 1;
+  document.getElementById("prof-next").disabled = profPage >= totalPages;
+}
+function changeProfPage(delta) { renderProfiles(profPage + delta); }
+
+function jumpToProfile(cellId) {
+  document.getElementById("prof-clone-filter").value = "";
+  document.getElementById("prof-search").value = cellId;
+  switchTab("profiles");
+  renderProfiles(1);
+}
+
+function downloadBlob(text, filename) {
+  const blob = new Blob([text], { type: "text/tab-separated-values;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* Initial render */
+renderCellTable(1);
+renderSegTable(1);
+renderProfiles(1);
+</script>
+</body>
+</html>
