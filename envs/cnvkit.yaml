@@ -1,7 +1,6 @@
 channels:
   - conda-forge
   - bioconda
-
 dependencies:
-  - cnvkit==0.9.10
-  - numpy <2.0
+  - cnvkit ==0.9.10
+  - numpy ==1.26.4

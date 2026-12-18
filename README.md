@@ -258,9 +258,52 @@ snakemake --use-conda --profile profiles/pbs-torque --directory /your/working/di
 
 ---
 
-## Security & Reproducibility
+## Software Versions, Trained Models & Reproducibility
+
+CNVPipe **v1.0.0** (tracked in `VERSION`) records exact software, environment, and model provenance for every run in `res/report/tables/software_versions.json` and inside the collapsible **Software Versions, Trained Model & Environment Provenance** panel of both HTML reports.
+
+### Pinned Software & Conda Environments (`envs/*.yaml`)
+
+| Stage / Module | Conda Environment | Key Pinned Software Versions |
+|----------------|-------------------|------------------------------|
+| Read QC & Trimming | `envs/fastp.yaml`, `envs/multiqc.yaml` | `fastp 0.23.2`, `MultiQC 1.14` |
+| Alignment & Preprocessing | `envs/pre-processing.yaml` | `bwa 0.7.17`, `GATK4 4.1.4.1`, `samtools 1.12`, `Python 3.7.10`, `pandas 1.3.1`, `numpy 1.21.2` |
+| CNVKit | `envs/cnvkit.yaml` | `CNVKit 0.9.10`, `numpy 1.26.4` |
+| CNVpytor | `envs/cnvpytor.yaml` | `CNVpytor 1.2.1`, `Python 3.8` |
+| cn.MOPS & CNVfilteR | `envs/cnmops.yaml` | `R 4.3.2`, `cn.mops 1.48.0`, `CNVfilteR 1.16.0`, `BSgenome.Hsapiens.UCSC.hg38 1.4.5`, `dplyr 1.1.4`, `magrittr 2.0.3` |
+| Smoove & Duphold | `envs/smoove.yaml` | `smoove 0.2.8`, `duphold 0.2.1`, `svtyper 0.7.1` |
+| Delly | `envs/delly.yaml` | `Delly 1.1.5`, `bcftools 1.16` |
+| FreeBayes | `envs/freebayes.yaml` | `FreeBayes 1.3.6`, `bcftools 1.16` |
+| ClassifyCNV & BED Ops | `envs/classifycnv.yaml` | `Python 3.10.1`, `bedtools 2.30.0` (bundled `gnomAD v2.1.1`, `DECIPHER HI v3`, `ExAC pLI`, `ClinGen` HI/TS, `dbVar` common CNVs) |
+| Single-Cell Counting & CBS | `envs/pysam.yaml` | `Python 3.10.12`, `pysam 0.20.0`, `sambamba 1.0`, `R 4.3.2`, `DNAcopy 1.76.0` |
+| Visualization & HTML Reports | `envs/report_builder.yaml` | `Python 3.10.12`, `pandas 2.2.3`, `numpy 2.1.3`, `scipy 1.14.1`, `matplotlib-base 3.9.2`, `jinja2 3.1.4`, `pysam 0.22.1` |
+| Auxiliary Samplot (Optional) | `envs/report.yaml` | `Python 3.6.15`, `samplot 1.3.0`, `pandas 0.20.3`, `kmeans1d 0.5.0` |
+| Pre-Trained Classifiers | `envs/ml_models.yaml` | `Python 3.10.12`, `scikit-learn 1.0.2`, `joblib 1.2.0`, `numpy 1.23.5`, `pandas 1.5.3` |
+
+### Trained Model Versioning & Checksums (`resources/MODEL_MANIFEST.json`)
+
+The canonical pre-trained CNV classifier for release **v1.0.0** is **`CNVPipe-RBFSVM-v1.0.0`** (`sklearn.svm.SVC`, `kernel="rbf"`, `gamma="scale"`, paired with `StandardScaler` over 13 features: `size`, `cn`, `accumScore`, `depthScore`, `dhfc`, `dhbfc`, `dhffc`, `tools`, `toolNum`, `gc`, `cnvfilter`, `goodScore`, `mapScore`), serialized with `scikit-learn == 1.0.2`:
+
+| Artifact | Path | Role | SHA-256 |
+|----------|------|------|---------|
+| Classifier | `resources/SVM3/RBFSVM.4.pkl` | Canonical (`CNVPipe-RBFSVM-v1.0.0`) | `0ec9dec221a61ee28f2b18bf0ec69802d492e7460bd1462bb84062913a4166bf` |
+| Feature Scaler | `resources/SVM3/RBFSVM.4.scaler.joblib` | Canonical companion scaler | `cded59234bddb44a7bd5081b1db6e950743cf27c1d2b969a1ec0387642691e53` |
+
+Full SHA-256 checksums for all 73 archived benchmark and cross-validation models under `resources/` are recorded in [`resources/MODEL_MANIFEST.json`](resources/MODEL_MANIFEST.json). Load models using `envs/ml_models.yaml` (`scikit-learn==1.0.2`) to guarantee exact numerical reproducibility.
+
+### Security & Workflow Guarantees
 
 - All external tool invocations use list-form arguments (no shell injection vectors).
-- All Python and R dependencies are pinned in `envs/*.yaml` with no runtime package installation.
+- All Python and R dependencies are explicitly pinned in `envs/*.yaml` with no runtime package installation.
 - `config.yaml` and `samples.tsv` are schema-validated at startup, with duplicate-sample and conditional resource checks.
 - Per-sample outputs eliminate parallel file-append race conditions across both bulk and single-cell workflows.
+
+---
+
+## Citation & Archival Release
+
+Citation and archival metadata are provided in [`CITATION.cff`](CITATION.cff) and [`.zenodo.json`](.zenodo.json) (MIT License):
+
+- **Author**: Jiahong Sun ([ORCID: 0000-0001-9488-0528](https://orcid.org/0000-0001-9488-0528)), Department of Health Technology and Informatics, The Hong Kong Polytechnic University
+- **Release**: `v1.0.0` (`https://github.com/sunjh22/CNVPipe`)
+- **Zenodo Archive**: Once GitHub Release `v1.0.0` is published with Zenodo integration enabled, cite the version-specific Zenodo DOI minted for `v1.0.0` alongside the software version.

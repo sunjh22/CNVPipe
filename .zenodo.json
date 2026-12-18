@@ -1,0 +1,30 @@
+{
+  "title": "CNVPipe: An ensemble CNV calling and interactive reporting pipeline for bulk WGS and single-cell DNA-seq",
+  "upload_type": "software",
+  "version": "1.0.0",
+  "license": "MIT",
+  "access_right": "open",
+  "creators": [
+    {
+      "name": "Sun, Jiahong",
+      "affiliation": "Department of Health Technology and Informatics, The Hong Kong Polytechnic University",
+      "orcid": "0000-0001-9488-0528"
+    }
+  ],
+  "description": "CNVPipe is a reproducible Snakemake workflow for copy-number variation (CNV) calling, multi-metric filtering, pathogenicity prioritization, and self-contained interactive HTML reporting across bulk whole-genome sequencing (WGS) and single-cell DNA sequencing (scDNA-seq). This archival release includes pinned Conda environment specifications, bundled reference annotations, the canonical pre-trained RBF-SVM classifier (resources/SVM3/RBFSVM.4.pkl, scikit-learn 1.0.2) with SHA-256 provenance manifest, and both bulk WGS and single-cell visualization suites.",
+  "keywords": [
+    "copy number variation",
+    "CNV",
+    "whole-genome sequencing",
+    "single-cell DNA-seq",
+    "Snakemake",
+    "bioinformatics"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/sunjh22/CNVPipe",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

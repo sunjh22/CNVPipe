@@ -385,6 +385,7 @@ tbody tr:hover { background: #f8fafc; }
     <div><strong>Ploidy Spec:</strong> {{ run_info.ploidy_setting }}</div>
     <div><strong>QC Cutoffs:</strong> &gt;{{ "{:,}".format(run_info.min_reads) }} reads, &gt;{{ run_info.min_median_count }} med</div>
     <div><strong>Generated:</strong> {{ run_info.generated_at }}</div>
+    <div><strong>CNVPipe:</strong> v{{ run_info.version or "1.0.0" }}</div>
   </div>
 </aside>
 
@@ -561,6 +562,37 @@ tbody tr:hover { background: #f8fafc; }
         </div>
       </div>
     </div>
+
+    {% if run_info.provenance %}
+    <div class="card">
+      <details>
+        <summary style="cursor:pointer;font-weight:700;font-size:15px;color:var(--ink);">
+          Software Versions &amp; Environment Provenance (CNVPipe v{{ run_info.version or "1.0.0" }})
+        </summary>
+        <p class="card-desc" style="margin:6px 0 12px;">
+          Exact pinned Conda environment specifications (<code>envs/*.yaml</code>) and report runtime details exported to <code>res/report/tables/software_versions.json</code>.
+        </p>
+        <div class="table-wrap" style="max-height:300px;">
+          <table>
+            <thead>
+              <tr><th>Conda Environment</th><th>Pinned Packages</th></tr>
+            </thead>
+            <tbody>
+              {% for env_name, pkgs in run_info.provenance.conda_environments.items() %}
+              <tr>
+                <td class="mono"><strong>envs/{{ env_name }}</strong></td>
+                <td class="mono" style="font-size:12px;">{{ pkgs | join(", ") }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div style="margin-top:8px;font-size:12px;color:var(--muted);">
+          Runtime: Python {{ run_info.provenance.runtime.python }} &middot; {{ run_info.provenance.runtime.os }}
+        </div>
+      </details>
+    </div>
+    {% endif %}
   </section>
 
   <!-- ==================== TAB 2: CELL QC & PLOIDY ==================== -->

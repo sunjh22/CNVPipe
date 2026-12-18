@@ -1,0 +1,591 @@
+{
+  "manifest_version": "1.0.0",
+  "cnvpipe_version": "1.0.0",
+  "canonical_model": {
+    "model_id": "CNVPipe-RBFSVM-v1.0.0",
+    "model_path": "resources/SVM3/RBFSVM.4.pkl",
+    "model_sha256": "0ec9dec221a61ee28f2b18bf0ec69802d492e7460bd1462bb84062913a4166bf",
+    "model_size_bytes": 262100,
+    "scaler_path": "resources/SVM3/RBFSVM.4.scaler.joblib",
+    "scaler_sha256": "cded59234bddb44a7bd5081b1db6e950743cf27c1d2b969a1ec0387642691e53",
+    "scaler_size_bytes": 1375,
+    "estimator": "sklearn.svm.SVC",
+    "hyperparameters": {
+      "kernel": "rbf",
+      "gamma": "scale",
+      "decision_function_shape": "ovr"
+    },
+    "preprocessing": "sklearn.preprocessing.StandardScaler (with_mean=True, with_std=True)",
+    "n_features": 13,
+    "feature_names": [
+      "size",
+      "cn",
+      "accumScore",
+      "depthScore",
+      "dhfc",
+      "dhbfc",
+      "dhffc",
+      "tools",
+      "toolNum",
+      "gc",
+      "cnvfilter",
+      "goodScore",
+      "mapScore"
+    ],
+    "serialization": {
+      "library": "scikit-learn",
+      "version": "1.0.2",
+      "format": "joblib/pickle",
+      "conda_env": "envs/ml_models.yaml"
+    }
+  },
+  "model_suites": {
+    "SVM3": {
+      "description": "Cross-validated RBF-SVM models and StandardScalers (fold 4 is the canonical v1.0.0 production model)",
+      "file_count": 8,
+      "files": [
+        {
+          "path": "resources/SVM3/RBFSVM.1.pkl",
+          "size_bytes": 100156,
+          "sha256": "fc88255feb8934af46f2f04fd061f8d213f7e64927d0327489e6d679fafa0481",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM3/RBFSVM.1.scaler.joblib",
+          "size_bytes": 1375,
+          "sha256": "003d95cd388bde07b91cdcd7e29f413f33b0a4702f619c477b15cad8cba267a1",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM3/RBFSVM.2.pkl",
+          "size_bytes": 187204,
+          "sha256": "570db21abb3db9745f340643b38db2a36918b939d2cdc4afd6f65208432973d2",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM3/RBFSVM.2.scaler.joblib",
+          "size_bytes": 1375,
+          "sha256": "aa072212b323e8ae701840ac3648663ef67dcd5fbb9fe992068ee186181b34bb",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM3/RBFSVM.3.pkl",
+          "size_bytes": 145292,
+          "sha256": "4cfe05b11d66dfff288f2b5bf54033c16a0fc49c5bfc0e00067626cdc6dd8c78",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM3/RBFSVM.3.scaler.joblib",
+          "size_bytes": 1375,
+          "sha256": "b8d56077a31ffbe32dee590b4de5233419394a55bafbc40be662222a868d605a",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM3/RBFSVM.4.pkl",
+          "size_bytes": 262100,
+          "sha256": "0ec9dec221a61ee28f2b18bf0ec69802d492e7460bd1462bb84062913a4166bf",
+          "sklearn_version": "1.0.2",
+          "role": "canonical"
+        },
+        {
+          "path": "resources/SVM3/RBFSVM.4.scaler.joblib",
+          "size_bytes": 1375,
+          "sha256": "cded59234bddb44a7bd5081b1db6e950743cf27c1d2b969a1ec0387642691e53",
+          "sklearn_version": "1.0.2",
+          "role": "canonical"
+        }
+      ]
+    },
+    "SVM4": {
+      "description": "Combined-cohort RBF-SVM model and StandardScaler",
+      "file_count": 2,
+      "files": [
+        {
+          "path": "resources/SVM4/RBFSVM.pkl",
+          "size_bytes": 2637198,
+          "sha256": "9deac928ac3753d5e41823b7262bea36e9853f6ae043b1b08c1b6683673ef3aa",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM4/RBFSVM.scaler.joblib",
+          "size_bytes": 1375,
+          "sha256": "ae791e31b8563f1c39e6be776b8336890a7f633f95e8055aa5c1bd33205a4b08",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        }
+      ]
+    },
+    "SVM-HGSVC2": {
+      "description": "HGSVC2 benchmark-trained RBF-SVM model and StandardScaler",
+      "file_count": 2,
+      "files": [
+        {
+          "path": "resources/SVM-HGSVC2/RBFSVM.pkl",
+          "size_bytes": 3002254,
+          "sha256": "fa8ad161813b2c3733f8a15b44657c82054aad44f89bbd8558b6352029d3c5a8",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM-HGSVC2/RBFSVM.scaler.joblib",
+          "size_bytes": 1375,
+          "sha256": "ebe332e6456b89e1d0390cc001ce175274b50b0af567a49bcebbfb5a2afb0712",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        }
+      ]
+    },
+    "ML-HGSVC2": {
+      "description": "HGSVC2 30x multi-algorithm benchmark comparison suite (LSVM, RBFSVM, RF, NN, NB, Logistic Regression)",
+      "file_count": 6,
+      "files": [
+        {
+          "path": "resources/ML-HGSVC2/real_30x_LSVM.pkl",
+          "size_bytes": 3548619,
+          "sha256": "4809cab8d708aad84a6ac465e9dc1a370e4c8196b65430275a62cf5528c3f938",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML-HGSVC2/real_30x_NB.pkl",
+          "size_bytes": 2373,
+          "sha256": "4c18c873688ac85b0d6b3ca629ba939097ef6189b9a3be2bcde0b4f15c42f452",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML-HGSVC2/real_30x_NN.pkl",
+          "size_bytes": 42455,
+          "sha256": "86394935038ce3335de532e28c3723b6f150bf3a6226924c32f16e759f13442a",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML-HGSVC2/real_30x_RBFSVM.pkl",
+          "size_bytes": 3465375,
+          "sha256": "d896cfc878656af40d4279ae52e50ee710f5859f2cafca43ff8420696719ebc7",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML-HGSVC2/real_30x_RF.pkl",
+          "size_bytes": 49680,
+          "sha256": "b3ab0b1e2e4195b1ab3546d56666c7f741ee7d0409dce67a688db81d0d62ac4d",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML-HGSVC2/real_30x_logir.pkl",
+          "size_bytes": 2427,
+          "sha256": "68bf73dc05b78af67e38049b4de2d670dcb267429c70b6ba9f715c62d8106832",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        }
+      ]
+    },
+    "ML3": {
+      "description": "Multi-algorithm 30x benchmark comparison suite (LSVM, RBFSVM, RF, NN, NB, Logistic Regression)",
+      "file_count": 6,
+      "files": [
+        {
+          "path": "resources/ML3/real_30x_LSVM.pkl",
+          "size_bytes": 3021371,
+          "sha256": "eae2ffd8269864535c9e7c6fedf6f69a2d7da2466a3160252dba8420d57233a5",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML3/real_30x_NB.pkl",
+          "size_bytes": 2373,
+          "sha256": "df242d6874e16830a52d937b69098a902f8b729995321fd753388eb3b4fa36c3",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML3/real_30x_NN.pkl",
+          "size_bytes": 42476,
+          "sha256": "e688d2b08ed63fee3c40af12f577b7ab71bd94382a8dc6edef53a635953ec117",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML3/real_30x_RBFSVM.pkl",
+          "size_bytes": 2892619,
+          "sha256": "1ec18871126190037394597d40586c2ab3aa750ccadfc284f235e8237e5f1a63",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML3/real_30x_RF.pkl",
+          "size_bytes": 48816,
+          "sha256": "f83ded1fded94abe1dbbd463c56d51e5d03c2485a5f058180a3f293d417fc5a0",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/ML3/real_30x_logir.pkl",
+          "size_bytes": 2427,
+          "sha256": "359fa6072f31f995970f59f22133ebc9a02ef6ca761c1a540d89fd466e57aa3a",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        }
+      ]
+    },
+    "SVM2": {
+      "description": "Multi-depth real (1x/10x/30x) and simulated-depth SVM/ML benchmark models",
+      "file_count": 49,
+      "files": [
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_real_10x.pkl",
+          "size_bytes": 672805,
+          "sha256": "39d60f479be60f50b11e613162c89941cc96b5e372f3b6ff56b1f72cbea15c6d",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_real_1x.pkl",
+          "size_bytes": 57021,
+          "sha256": "260007022ff131c6e6f0cb65ec697dccf9187bab297c363c90b3084428f4148e",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_real_30x.pkl",
+          "size_bytes": 727863,
+          "sha256": "0abd9059769be41b2a0c0e647894315855dd8df16da0964d131b22a81fc7f258",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_1.pkl",
+          "size_bytes": 15849,
+          "sha256": "fc39676669b7b449f9b24fcf61ddcbb4bb9d433f75056400ab0fb330dee6e5fb",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_103.pkl",
+          "size_bytes": 4068,
+          "sha256": "9c71a16af3686d81ca5c6c298f4edbb74f055695e1e16013411b1d11cb3a9589",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_109.pkl",
+          "size_bytes": 21801,
+          "sha256": "d04c9a674214a05427cedf96ddf4c2c15d8c1a47dd3267a81dbe05e3eef333e9",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_115.pkl",
+          "size_bytes": 22173,
+          "sha256": "a19ba2e17a65c12ca19a35671235edd9adfa87777f7433fc78ce5ed6665a8425",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_121.pkl",
+          "size_bytes": 25149,
+          "sha256": "905216fc627b8e31bb8144275c8711e1960f8cf1db3a99300fea5bb960734564",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_127.pkl",
+          "size_bytes": 35941,
+          "sha256": "f3e44d02da214cd0c2d66504dcb8e631096b8d02c135c76fb9512eb3c8849e53",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_13.pkl",
+          "size_bytes": 25397,
+          "sha256": "4f0a4144385baf10c77bce4480b96ff44814e1fb2c701746b222610f9e7ae0d0",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_133.pkl",
+          "size_bytes": 17089,
+          "sha256": "e55a8bb946ad7fdbb1121772b09f1a1a23f3f79020ac07a6918fd22ae8ebee63",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_139.pkl",
+          "size_bytes": 6300,
+          "sha256": "945dc53fc9fa548e6ded9df617d80ece666f972e8181b477ec7e92a57e0d0365",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_145.pkl",
+          "size_bytes": 21317,
+          "sha256": "af5f1a288480de8c8656ef36362a8cd829deedb23d0b5baa85e70e177d2c396e",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_19.pkl",
+          "size_bytes": 21057,
+          "sha256": "3a3c90e9eb08c55100fc6dba817b8204390d459d6cc2ff8135c44da3f45215ff",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_25.pkl",
+          "size_bytes": 16097,
+          "sha256": "e30d94b906600ae325c40e4284a6f4424c6a6a60ee80bd2bb6a346328f9039e4",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_31.pkl",
+          "size_bytes": 25025,
+          "sha256": "5de0e6bd9a49c7d5124240cb55f3792a7fd526e671c1aa19a53eef340d214e9d",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_37.pkl",
+          "size_bytes": 23537,
+          "sha256": "6f5a612a7183dcf400c5172f0519fb4191fc9151e8c4a55b2a78c7e1a77e91ce",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_43.pkl",
+          "size_bytes": 25025,
+          "sha256": "6bdcf135c7bf2e15f6e45ea0375aa2ecd3947a1be7491cb5ecb1a6a231d3e26a",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_49.pkl",
+          "size_bytes": 22669,
+          "sha256": "5e340817e24cec365c4f4ae25a7af0999ab25390b66809275b22a97f7a5f312e",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_55.pkl",
+          "size_bytes": 8161,
+          "sha256": "647a97f16c1707bd9933e282ff1fb44c6ae53884b150737993f77a1fb68ee668",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_61.pkl",
+          "size_bytes": 4688,
+          "sha256": "94db5ba5917fba42e21547e63f798109a30281d4aff6998a75d53528c3bec9c4",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_67.pkl",
+          "size_bytes": 3572,
+          "sha256": "c7fb9977b6e69f3683bafa2b6502561025fb215aad76bd450f01a102870544f4",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_7.pkl",
+          "size_bytes": 28125,
+          "sha256": "af5f3b4e06ec263e0fc4b0315f9d8b41b37544c353af4ccceed24b3adb6e5f15",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_73.pkl",
+          "size_bytes": 45861,
+          "sha256": "89b64f901119a06fc05d95e4dcaf8d7388446f6fbd0944e225565a2d985fa142",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_79.pkl",
+          "size_bytes": 44497,
+          "sha256": "7feefd35cdcafcc11350e7355816244265619944c38bdbc9d269a824b38b87e7",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_85.pkl",
+          "size_bytes": 43505,
+          "sha256": "112e2757006a653ee2d299751b5feb911008c59e6c21beb48a25d45746246528",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_91.pkl",
+          "size_bytes": 38297,
+          "sha256": "b000debf2faaf18838c7eb8b6f47ec367a1ab55bfe155eab96a6435928585b22",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/cnv_svm_classifier_simu_97.pkl",
+          "size_bytes": 9028,
+          "sha256": "ab9f2a88e08a7af8c619f1e98fbbf5660ef0ec59bdf039a2a9f1c031e3c6fae4",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_10x_LSVM.pkl",
+          "size_bytes": 711249,
+          "sha256": "cc5cda7bcb1b42b8f73327610df0c9486164d830f8b34e19f78b762c2e3ecb16",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_10x_NB.pkl",
+          "size_bytes": 2373,
+          "sha256": "1c1682563d9d1ee7108f0e6df9a0b80e2198968da635daad19a463b205b6440a",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_10x_NN.pkl",
+          "size_bytes": 43584,
+          "sha256": "f4c057c848cf9cbcae342de3f876917aac4968be28d9b40247bea711ad454e8b",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_10x_RBFSVM.pkl",
+          "size_bytes": 731793,
+          "sha256": "fb5b088110a0c3c3e8f4437b9ad934b86eeb7ab66742fff7b082e4067fdaead8",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_10x_RF.pkl",
+          "size_bytes": 41904,
+          "sha256": "a1e0031f8c0778f6112dbd5d13629d1d922007066b9d9d6cd9d8698204628596",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_10x_logir.pkl",
+          "size_bytes": 2427,
+          "sha256": "20a9802f81ad06efbfd81b9a1c0f3cf1febbf5e7e95f65a721251da1ded23622",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_1x_LSVM.pkl",
+          "size_bytes": 57521,
+          "sha256": "3b9fdd52dd251ad9ae94ac693b5e134f00af1217a048695c944607dfd87c1a52",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_1x_NB.pkl",
+          "size_bytes": 2373,
+          "sha256": "c465307f913a80f7e0035fcb2d78d0a7c0965a4381f61fa69bf1a75d00b23dd3",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_1x_NN.pkl",
+          "size_bytes": 48544,
+          "sha256": "57da80a944a66e69877fb79878b8900a818ea5c2783e01f2adda3068846a96ad",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_1x_RBFSVM.pkl",
+          "size_bytes": 58473,
+          "sha256": "915242af06aa44490f1e1f5504fa13f2ba1ee18fc03958d82373b38c52732572",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_1x_RF.pkl",
+          "size_bytes": 26640,
+          "sha256": "ecb683f3efcb6c4236eb68cd769deaba864e591708349c5a8ae4be7ba80cb276",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_1x_logir.pkl",
+          "size_bytes": 2427,
+          "sha256": "9ba1420d5e74c3e11d7c0a5c1aa0337246b5f85c83d3863e5c8e50b223885a7f",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_30x_LSVM.pkl",
+          "size_bytes": 740515,
+          "sha256": "4af8ca15d9095a0ad4986b5cff70d51520e3d3d0eaf59ef65bc9e78a8656dc62",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_30x_NB.pkl",
+          "size_bytes": 2373,
+          "sha256": "9ad1c407ff671621663c9a6b38075a968ba50c43f74be5a7871cfe2c56c9353a",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_30x_NN.pkl",
+          "size_bytes": 42741,
+          "sha256": "a78723057c5bebbcaa7a24533628e972b8b7590163ecf064ac1bcc912bf00b61",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_30x_RBFSVM.pkl",
+          "size_bytes": 943339,
+          "sha256": "f5b2de0b28e99c47646469f274819f37ecff2d8c2b5f64760438458fdf7c16d2",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_30x_RF.pkl",
+          "size_bytes": 47808,
+          "sha256": "f770f857beca2b5fc42d8668ae50f8b303e1cd029246edfa0f7ebe197e888f81",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_30x_logir.pkl",
+          "size_bytes": 2427,
+          "sha256": "2635abe871d3a2fec0c8d556335bd2122bef58e446dbacc6abf95c310fbf6301",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_LSVM.pkl",
+          "size_bytes": 740515,
+          "sha256": "4af8ca15d9095a0ad4986b5cff70d51520e3d3d0eaf59ef65bc9e78a8656dc62",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_RBFSVM.pkl",
+          "size_bytes": 943339,
+          "sha256": "f5b2de0b28e99c47646469f274819f37ecff2d8c2b5f64760438458fdf7c16d2",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        },
+        {
+          "path": "resources/SVM2/real_logir.pkl",
+          "size_bytes": 2427,
+          "sha256": "2635abe871d3a2fec0c8d556335bd2122bef58e446dbacc6abf95c310fbf6301",
+          "sklearn_version": "1.0.2",
+          "role": "benchmark_archive"
+        }
+      ]
+    }
+  }
+}

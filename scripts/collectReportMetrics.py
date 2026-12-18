@@ -13,6 +13,12 @@ import sys
 import numpy as np
 import pandas as pd
 
+try:
+    from version_info import write_provenance_json
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from version_info import write_provenance_json
+
 
 HUMAN_CANONICAL = [f"chr{i}" for i in range(1, 23)] + ["chrX", "chrY"]
 RICE_CANONICAL = [f"NC_029{i}.1" for i in range(256, 268)]
@@ -606,9 +612,11 @@ def collect_metrics(
         "recurrent_count": len(recurrent_records),
     }
 
+    provenance = write_provenance_json(os.path.join(out_dir, "software_versions.json"))
+
     metrics = {
         "run_info": {
-            "version": "0.0.1",
+            "version": provenance["cnvpipe_version"],
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "species": species,
             "is_human": species == "human",
@@ -625,6 +633,7 @@ def collect_metrics(
             "phenotype_cols": phenotype_cols,
             "has_phenotype": bool(phenotype_map),
             "has_multiqc": os.path.isfile(os.path.join(workdir, "cleaned", "multiqc-report.html")),
+            "provenance": provenance,
         },
         "kpi": kpi,
         "chrom_sizes": chrom_sizes,

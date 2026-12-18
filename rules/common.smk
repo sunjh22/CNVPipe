@@ -11,8 +11,9 @@ from datetime import datetime
 # Minimum Snakemake version for CNVPipe to run
 snakemake.utils.min_version("5.7")
 
-# CNVPipe Version
-cnvpipe_version = "0.0.1"
+# CNVPipe Version (read from repository VERSION file)
+_version_file = os.path.join(workflow.basedir, "VERSION")
+cnvpipe_version = open(_version_file).read().strip() if os.path.isfile(_version_file) else "1.0.0"
 
 # Validate config against schema
 snakemake.utils.validate(config, schema="../schemas/config.schema.yaml")

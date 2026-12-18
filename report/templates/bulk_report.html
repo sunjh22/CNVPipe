@@ -653,6 +653,47 @@ tbody tr:hover { background: #f8fafc; }
       </div>
     </div>
     {% endif %}
+
+    {% if run_info.provenance %}
+    <div class="card">
+      <details>
+        <summary style="cursor:pointer;font-weight:700;font-size:15px;color:var(--ink);">
+          Software Versions, Trained Model &amp; Environment Provenance (CNVPipe v{{ run_info.version }})
+        </summary>
+        <p class="card-desc" style="margin:6px 0 12px;">
+          Exact pinned Conda specifications (<code>envs/*.yaml</code>), canonical pre-trained classifier metadata (<code>resources/MODEL_MANIFEST.json</code>), and report runtime environment.
+        </p>
+        {% if run_info.provenance.canonical_model and run_info.provenance.canonical_model.model_id %}
+        <div style="margin-bottom:12px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;font-size:12.5px;">
+          <strong>Canonical Pre-Trained Classifier:</strong>
+          <span class="mono">{{ run_info.provenance.canonical_model.model_id }}</span>
+          (<code>{{ run_info.provenance.canonical_model.model_path }}</code>,
+          <code>scikit-learn=={{ run_info.provenance.canonical_model.sklearn_version }}</code>,
+          {{ run_info.provenance.canonical_model.n_features }} features,
+          SHA-256: <span class="mono">{{ run_info.provenance.canonical_model.model_sha256[:16] }}…</span>)
+        </div>
+        {% endif %}
+        <div class="table-wrap" style="max-height:320px;">
+          <table>
+            <thead>
+              <tr><th>Conda Environment</th><th>Pinned Packages</th></tr>
+            </thead>
+            <tbody>
+              {% for env_name, pkgs in run_info.provenance.conda_environments.items() %}
+              <tr>
+                <td class="mono"><strong>envs/{{ env_name }}</strong></td>
+                <td class="mono" style="font-size:12px;">{{ pkgs | join(", ") }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div style="margin-top:8px;font-size:12px;color:var(--muted);">
+          Runtime: Python {{ run_info.provenance.runtime.python }} &middot; {{ run_info.provenance.runtime.os }}
+        </div>
+      </details>
+    </div>
+    {% endif %}
   </section>
 
   <!-- ===================== TAB 2: QC & CONCORDANCE ===================== -->

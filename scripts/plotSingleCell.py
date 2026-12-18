@@ -21,6 +21,12 @@ import pandas as pd
 from scipy.cluster.hierarchy import dendrogram, fcluster, linkage, optimal_leaf_ordering
 from scipy.spatial.distance import pdist, squareform
 
+try:
+    from version_info import write_provenance_json
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from version_info import write_provenance_json
+
 
 # ---------------------------------------------------------------------------
 # Color Palettes & Plot Styling
@@ -1997,8 +2003,11 @@ def run_single_cell_report_pipeline(
         "n_consensus_segments": int(len(segment_rows)),
     }
 
+    provenance = write_provenance_json(os.path.join(out_tables_dir, "software_versions.json"))
+
     multiqc_path = os.path.join(workdir, "cleaned", "multiqc-report.html")
     run_info = {
+        "version": provenance["cnvpipe_version"],
         "mode": "Single-Cell DNA-seq",
         "species": species,
         "genome_build": genome_build,
@@ -2014,6 +2023,7 @@ def run_single_cell_report_pipeline(
         "group_col": group_col,
         "meta_cols": meta_cols,
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "provenance": provenance,
     }
 
     metrics_payload = {

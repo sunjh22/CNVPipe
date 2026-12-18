@@ -2,11 +2,8 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
+  - python ==3.10.12
   - pysam ==0.20.0
   - sambamba ==1.0
-  - r-base
-# NOTE: Single-cell mode additionally requires the R package 'DNAcopy'
-# from Bioconductor (bioconductor-dnacopy).
-# If installing manually in R:
-#   if (!require("BiocManager")) install.packages("BiocManager")
-#   BiocManager::install("DNAcopy")
+  - r-base ==4.3.2
+  - bioconductor-dnacopy ==1.76.0

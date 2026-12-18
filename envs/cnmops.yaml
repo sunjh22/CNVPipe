@@ -3,8 +3,8 @@ channels:
   - bioconda
 dependencies:
   - r-base ==4.3.2
-  - bioconductor-cn.mops
-  - bioconductor-cnvfilter
-  - bioconductor-bsgenome.hsapiens.ucsc.hg38
-  - r-magrittr
-  - r-dplyr
+  - bioconductor-cn.mops ==1.48.0
+  - bioconductor-cnvfilter ==1.16.0
+  - bioconductor-bsgenome.hsapiens.ucsc.hg38 ==1.4.5
+  - r-magrittr ==2.0.3
+  - r-dplyr ==1.1.4

@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use CNVPipe or its pre-trained CNV classification models in your research, please cite this software release."
+type: software
+title: "CNVPipe: An ensemble CNV calling and interactive reporting pipeline for bulk WGS and single-cell DNA-seq"
+version: "1.0.0"
+date-released: "2026-12-18"
+license: MIT
+repository-code: "https://github.com/sunjh22/CNVPipe"
+url: "https://github.com/sunjh22/CNVPipe"
+abstract: >-
+  CNVPipe is a reproducible Snakemake workflow for copy-number variation (CNV)
+  detection, multi-metric filtering, pathogenicity annotation, and offline
+  interactive HTML reporting across bulk whole-genome sequencing (WGS) and
+  single-cell DNA sequencing (scDNA-seq) datasets.
+authors:
+  - family-names: "Sun"
+    given-names: "Jiahong"
+    affiliation: "Department of Health Technology and Informatics, The Hong Kong Polytechnic University"
+    orcid: "https://orcid.org/0000-0001-9488-0528"
+keywords:
+  - "copy number variation"
+  - "CNV"
+  - "whole-genome sequencing"
+  - "single-cell DNA sequencing"
+  - "Snakemake"
+  - "ensemble caller"
+  - "bioinformatics"
